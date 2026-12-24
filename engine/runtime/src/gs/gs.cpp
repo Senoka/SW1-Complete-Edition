@@ -3,6 +3,7 @@
 
 #include "gif.hpp"
 #include "queue.hpp"
+#include "ps2/pace_log.hpp"
 #include "raster.hpp"
 #include "../hw.hpp"
 #include "../kernel.hpp"
@@ -2235,6 +2236,11 @@ Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_prese
 }
 
 std::uint64_t primitives_drawn() { return g_primitives; }
+void trace_line(double handed_ms, double paced_ms, double sound_ms) {
+    std::uint64_t waits[2][5];
+    queue::wait_totals(waits);
+    pace_log::line(frame_count(), handed_ms, paced_ms, sound_ms, g_primitives, waits);
+}
 
 void dump_region(const char *spec) {
 #ifdef PS2_GPU

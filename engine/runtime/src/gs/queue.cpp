@@ -113,7 +113,7 @@ EM_ASYNC_JS(void, ps2_wait_async, (std::atomic<std::uint32_t> *word, std::uint32
 #endif
 
 bool wait_stats() {
-    static const bool on = std::getenv("PS2_WAIT_STATS") != nullptr;
+    static const bool on = std::getenv("PS2_WAIT_STATS") != nullptr || std::getenv("PS2_TRACE") != nullptr;
     return on;
 }
 
@@ -466,6 +466,12 @@ void Ring::wait_for_work(int timeout_ms) {
 }
 
 // ---- PS2_WAIT_STATS=1: the report -------------------------------------------------------------------------------
+
+void wait_totals(std::uint64_t (&ns)[2][5]) {
+    static_assert(kWaitKinds == 5);
+    for (int r = 0; r < 2; ++r)
+        for (int k = 0; k < 5; ++k) ns[r][k] = g_wait_ns[r][k].load(std::memory_order_relaxed);
+}
 
 void note_finish() {
     if (!wait_stats() || g_role != Role::Emulation) return;

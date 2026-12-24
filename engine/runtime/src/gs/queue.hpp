@@ -121,6 +121,7 @@ void notify(std::atomic<std::uint32_t> &value);
 // PS2_WAIT_STATS=1: once a second the emulation thread prints, per frame, how long it waited and for what, and the shape of the frame end
 // (the game's FINISH write to the next frame's first draw). Off unless set; the calls below return at once then.
 bool wait_stats();
+void wait_totals(std::uint64_t (&ns)[2][5]);                              // for PS2_TRACE (pace_log.cpp)
 void note_finish();                                                         // the emulation thread saw a FINISH write
 void note_window_busy(std::uint64_t ns);                                    // the window thread worked this long on a batch of messages
 // the emulation thread, at the end of each frame; pictures, refreshes and copies are the game's running totals (kernel pace counters:

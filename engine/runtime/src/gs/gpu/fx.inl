@@ -294,7 +294,10 @@ void encode_fx(WGPUCommandEncoder enc, FxJob &f, std::uint32_t index, int stamp 
     if (stamp >= 0) begin.beginningOfPassWriteIndex = static_cast<std::uint32_t>(stamp), end.endOfPassWriteIndex = static_cast<std::uint32_t>(stamp) + 1;
 
     // The people's triangles: two views of one submit each have a half of the buffer.
-    if (f.people) f.people->pieces.wait();
+    if (f.people) {
+        const pace_log::Span span(pace_log::kPeople);
+        f.people->pieces.wait();
+    }
     const std::uint64_t casters = f.people ? f.people->casters() : 0, bytes = casters * 4, half = static_cast<std::uint64_t>(index & 1u);
     if (!g_fx_casters || bytes * 2 > g_fx_casters_size) {
         if (g_fx_casters) wgpuBufferRelease(g_fx_casters);
@@ -719,7 +722,9 @@ std::uint32_t fx_metal(const Vertex *v, std::uint64_t tex0, std::uint32_t flags)
             }
         }
     }
-    const float s = (v[0].s / v[0].q + v[1].s / v[1].q + v[2].s / v[2].q) / 3, t = (v[0].t / v[0].q + v[1].t / v[1].q + v[2].t / v[2].q) / 3;
+    typedef float F4 __attribute__((vector_size(16)));
+    const F4 st = (F4{v[0].s, v[0].t, 0, 0} / F4{v[0].q, v[0].q, 1, 1} + F4{v[1].s, v[1].t, 0, 0} / F4{v[1].q, v[1].q, 1, 1} + F4{v[2].s, v[2].t, 0, 0} / F4{v[2].q, v[2].q, 1, 1}) / F4{3, 3, 3, 3};
+    const float s = st[0], t = st[1];
     if (!(std::fabs(s) < 64) || !(std::fabs(t) < 64)) return 0;
     const int x = static_cast<int>((s - std::floor(s)) * static_cast<float>(1u << (tex0 >> 26 & 15u))), y = static_cast<int>((t - std::floor(t)) * static_cast<float>(1u << (tex0 >> 30 & 15u))) << sheet.half;
     return x < 256 && y < 1024 ? (*grid)[static_cast<std::size_t>(y / 4 * 64 + x / 4)] : 0;

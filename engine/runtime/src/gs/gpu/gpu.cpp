@@ -10,6 +10,7 @@
 
 #include "ps2/effects.hpp"
 #include "ps2/hidden.hpp"
+#include "ps2/pace_log.hpp"
 #include <webgpu/webgpu.h>
 #ifndef __EMSCRIPTEN__
 #include <webgpu/wgpu.h>
@@ -147,6 +148,7 @@ WGPUQueue g_queue = nullptr;
 WGPUBuffer g_vram = nullptr, g_tables = nullptr, g_params = nullptr, g_data = nullptr, g_clut = nullptr, g_scratch = nullptr, g_readback = nullptr, g_decoded = nullptr;
 std::uint32_t g_decoded_used = 0;
 bool g_rendered[512] = {};
+std::uint32_t g_rendered_epoch = 0;  // counts the pages that became so (draw: a sheet known to be none of them)
 bool g_decode = true;
 std::uint64_t g_params_size = 0, g_data_size = 0;
 WGPUBindGroupLayout g_layout = nullptr;
@@ -322,7 +324,20 @@ struct Scope {
     Kind kind;
     std::chrono::steady_clock::time_point from;
     std::uint64_t cpu_from = 0;
-    explicit Scope(Kind k) : kind(k) {
+    static pace_log::Part part(Kind k) {
+        switch (k) {
+        case kAcquire: return pace_log::kAcquire;
+        case kPresent: return pace_log::kPresent;
+        case kSubmit: return pace_log::kSubmit;
+        case kDrain: return pace_log::kDrain;
+        case kPoll: return pace_log::kPoll;
+        case kFinish: return pace_log::kFinish;
+        case kWrite: return pace_log::kWrite;
+        default: return pace_log::kParts;
+        }
+    }
+    pace_log::Span span;
+    explicit Scope(Kind k) : kind(k), span(part(k), part(k) != pace_log::kParts) {
         if (!g_on) return;
         from = std::chrono::steady_clock::now();
         if (kClocked[k]) cpu_from = cpu_ticks();
@@ -569,6 +584,8 @@ std::vector<std::uint32_t> g_shape_params;  // the parameter records of this sub
 namespace post {
 struct Job {
     WGPUCommandEncoder enc = nullptr;
+    WGPUCommandEncoder scene = nullptr;  // submitted before `enc`, with `between` after it: the upscaler's own work
+    std::function<void()> between;
     WGPUTexture texture = nullptr;  // present this surface texture after the submit (with its view)
     WGPUTextureView view = nullptr;
     WGPUBuffer data = nullptr, params = nullptr;
@@ -607,7 +624,7 @@ int mode() {
 #ifdef __linux__
         const int def = 1;
 #else
-        const int def = 0;
+        const int def = std::thread::hardware_concurrency() >= 12 ? 1 : 0;
 #endif
         const int r = v ? std::atoi(v) : def;
         if (r != 0 && !v) std::fprintf(stderr, "[gpu] submit thread on by default (PS2_GPU_SUBMIT_THREAD=0 turns it off)\n");
@@ -1245,7 +1262,11 @@ Range pages(std::uint32_t bp, std::uint32_t bw, std::uint32_t psm, int x0, int y
 }
 
 void mark_rendered(const Range &r) {
-    for (std::uint64_t at = r.lo; at < r.hi; at += 8192) g_rendered[(at >> 13) & 511u] = true;
+    for (std::uint64_t at = r.lo; at < r.hi; at += 8192) {
+        bool &page = g_rendered[(at >> 13) & 511u];
+        g_rendered_epoch += !page;
+        page = true;
+    }
 }
 
 bool rendered(const Range &r) {
@@ -3726,6 +3747,14 @@ void run(Job &j) {
         if (j.shape_words) wgpuQueueWriteBuffer(g_queue, j.data, j.arena.size() * 4, j.shapes.data(), j.shape_words * 4);
         wgpuQueueWriteBuffer(g_queue, j.params, 0, j.records.data(), j.records.size() * kParamStride);
     }
+    if (j.scene) {
+        const WGPUCommandBuffer first = wgpuCommandEncoderFinish(j.scene, nullptr);
+        wgpuQueueSubmit(g_queue, 1, &first);
+        wgpuCommandBufferRelease(first);
+        wgpuCommandEncoderRelease(j.scene);
+        j.scene = nullptr;
+        j.between();
+    }
     WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(j.enc, nullptr);
     wgpuQueueSubmit(g_queue, 1, &cmd);
     wgpuCommandBufferRelease(cmd);
@@ -4096,6 +4125,7 @@ void submit(WGPUTextureView present_view = nullptr) {
         return;
     }
     post::drain();  // the last hand-over is submitted (and its picture presented) before anything of this one reaches the queue
+    if (post::enabled()) walls_after_submit();  // of that one
     finish_tiles(true);  // the helper's lists go into the arena before it is measured, copied or uploaded
     place_shapes();
     if (g_bench.capturing) bench_capture();
@@ -4118,7 +4148,7 @@ void submit(WGPUTextureView present_view = nullptr) {
         ++g_hitch_now.submits;
     }
     // the submit thread takes the writes, finish, submit and present (post above); a present only with its surface texture (present())
-    const bool async = post::enabled() && !ps2::effects::upscaling() && g_up_pending.slot < 0 && !g_live && !hwcache::g_on && !ps2::hitch::on() && !g_bench.configured && !hw::g_memlog
+    const bool async = post::enabled() && (g_up_pending.slot < 0 || up_can_wait()) && !g_live && !hwcache::g_on && !ps2::hitch::on() && !g_bench.configured && !hw::g_memlog
         && (!present_view || post::g_present_texture);
     post::g_presented_async = false;
     const bool post_writes = async && post::mode() == 1;
@@ -4222,6 +4252,13 @@ void submit(WGPUTextureView present_view = nullptr) {
         wgpuCommandEncoderResolveQuerySet(enc, g_queries, 0, 2, g_query_resolve, 0);
         wgpuCommandEncoderCopyBufferToBuffer(enc, g_query_resolve, 0, g_query_read, 0, 16);
     }
+    WGPUCommandEncoder scene_enc = nullptr;
+    std::function<void()> between;
+    if (g_up_pending.slot >= 0 && async) {
+        scene_enc = enc;
+        between = up_later();
+        enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
+    }
     if (g_up_pending.slot >= 0 && !async) {  // the upscaler's own work goes between the scene and the window
         const WGPUCommandBuffer scene = wgpuCommandEncoderFinish(enc, nullptr);
         wgpuQueueSubmit(g_queue, 1, &scene);
@@ -4237,6 +4274,8 @@ void submit(WGPUTextureView present_view = nullptr) {
     if (async) {
         post::Job &j = post::slot();
         j.enc = enc;
+        j.scene = scene_enc;
+        j.between = std::move(between);
         j.measure = measure;
         j.data = g_data;
         j.params = g_params;
@@ -4324,6 +4363,7 @@ bool log_slow_readback(double ms) {
 }
 
 void read_back(WGPUBuffer source, std::uint64_t bytes, void *out, std::uint64_t offset = 0) {
+    const pace_log::Span span(pace_log::kReadBack);
     post::drain();
     const bool diagnose = readback_log_enabled();
     const auto started = diagnose ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
@@ -5523,6 +5563,7 @@ bool init(Mode m) {
 }
 
 static bool compile_pipelines() {
+    const pace_log::Span span(pace_log::kShaders);
     // PS2_GS_SHADER=<file>: use this WGSL text instead of the built-in one (shader experiments without a rebuild)
     std::string shader_text;
     if (const std::string path = os::env("PS2_GS_SHADER"); !path.empty()) {
@@ -6006,7 +6047,17 @@ void draw(const State &st, const Vertex *v, int count) {
     // Upscaled, a bilinear texture the GS drew itself (a copy of the picture for an effect) holds SCALE x SCALE samples per texel: the
     // shader then filters between those samples instead of between whole texels (kUpscaledSource, sample_upscaled in gs.wgsl). Only
     // the texels this shape reads count: a big texture may reach round to the frame buffer without reading it.
-    if (g_scale > 1 && (flags & 2u) && (flags & 16384u)) {
+    const auto plain_sheet = [&] {  // nothing of the whole sheet was drawn by the console: no need to ask what this shape reads of it
+        static std::uint32_t serial = 0, epoch = 0;
+        static bool plain = false;
+        if (serial != cache.serial || epoch != g_rendered_epoch) {
+            serial = cache.serial, epoch = g_rendered_epoch;
+            const int w = std::max(1 << (setup[15] & 0xFFu), static_cast<int>(setup[18] >> 16) + 1), h = std::max(1 << (setup[15] >> 8), static_cast<int>(setup[19] >> 16) + 1);
+            plain = !rendered(pages(setup[12], setup[13], setup[14], 0, 0, w - 1, h - 1));
+        }
+        return plain && (b.prims.empty() || !cache.tex.overlaps(b.fb_range.lo, b.fb_range.hi));
+    };
+    if (g_scale > 1 && (flags & 2u) && (flags & 16384u) && !plain_sheet()) {
         int rect[4];
         if (texel_rect(setup, v, count, prim, fst, rect)) {
             const Range used = region(setup[12], setup[13], setup[14], rect[0], rect[1], rect[2], rect[3]);
@@ -6547,7 +6598,7 @@ void write_state(const std::vector<std::uint32_t> &vram, std::uint32_t scale, co
             for (std::size_t w = page * 2048; w < (page + 1) * 2048 && !g_rendered[page]; ++w)
                 for (std::uint32_t k = 1; k < to; ++k)
                     if (vram[w * to + k] != vram[w * to]) {
-                        g_rendered[page] = true;
+                        g_rendered[page] = true, ++g_rendered_epoch;
                         break;
                     }
     if (from == to && vram.size() == words * to) {

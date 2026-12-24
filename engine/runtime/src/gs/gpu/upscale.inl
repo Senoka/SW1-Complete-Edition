@@ -72,6 +72,7 @@ void up_drop(UpSlot &s) {
 // Gives everything back; the makers' work on the chip is waited for.
 void up_forget() {
     if (g_up_pending.slot < 0 && !g_up_w && !g_up_slots[0].color && !g_up_slots[1].color) return;
+    post::drain();
     if (g_upscaler_rest) g_upscaler_rest();
     g_up_pending = {};
     for (UpSlot &s : g_up_slots) up_drop(s);
@@ -291,10 +292,9 @@ UpSlotViews up_views(const FxJob &f) {
 }
 
 // Between the frame's work and the present pass: the upscaler puts its own work on the queue.
-void up_run() {
-    if (g_up_pending.slot < 0) return;
-    const UpPending p = g_up_pending;
-    g_up_pending = {};
+std::atomic<int> g_up_proven{0};  // the kind that has worked at least once
+void up_do(const UpPending &p) {
+    const pace_log::Span span(pace_log::kUpscaler);
 #ifdef _WIN32
     UpSlot &s = g_up_slots[p.slot];
     SwceUpscale u{};
@@ -306,6 +306,7 @@ void up_run() {
     u.frame_ms = 1000.0f / 59.94f;
     u.reset = p.reset;
     s.good = u.color && u.depth && u.motion && u.out && g_upscaler_run(p.kind, &u);
+    g_up_proven = s.good ? p.kind : 0;
     static bool said = false;
     if (!s.good && !said) {
         said = true;
@@ -319,6 +320,25 @@ void up_run() {
         up_shot(s, shots + "/up_" + std::to_string(frame_count()) + ".ppm");
     }
 #endif
+}
+
+void up_run() {
+    if (g_up_pending.slot < 0) return;
+    const UpPending p = g_up_pending;
+    g_up_pending = {};
+    up_do(p);
+}
+
+// The same on the submit thread (gpu.cpp, post): once it is known to work, the picture on the window can be put together before it has run.
+bool up_can_wait() {
+    static const bool shots = !os::env("PS2_UPSCALE_SHOT").empty();
+    return !shots && g_up_pending.kind == g_up_proven;
+}
+std::function<void()> up_later() {
+    const UpPending p = g_up_pending;
+    g_up_pending = {};
+    g_up_slots[p.slot].good = true;
+    return [p] { up_do(p); };
 }
 
 // ---- onto the window

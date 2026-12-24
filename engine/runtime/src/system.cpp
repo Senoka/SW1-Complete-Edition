@@ -1604,6 +1604,8 @@ void run_vu_thread() {
     }
 }
 void post_present() { gs::post_present(); }
+namespace gs { void trace_line(double, double, double); }
+void trace_line(double handed_ms, double paced_ms, double sound_ms) { gs::trace_line(handed_ms, paced_ms, sound_ms); }
 std::uint32_t picture_frame() { return gs::present_frame(); }
 
 Rendered render_pending(bool surface, const std::function<void(const std::uint32_t *, std::uint32_t, std::uint32_t)> &copy,

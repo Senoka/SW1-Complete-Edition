@@ -2471,6 +2471,7 @@ void watchdog() {
 }  // namespace
 #endif
 
+namespace ps2 { void trace_line(double handed_ms, double paced_ms, double sound_ms); }
 int run_window(const std::function<int()> &emulate) {
 #ifdef _WIN32
     // The graphics start compiles the shaders: about 4 s with DXC on the test laptop (7 s without an answer from the window), 37 s with FXC
@@ -2507,6 +2508,7 @@ int run_window(const std::function<int()> &emulate) {
         ps2::post_present();
         const auto t1 = WaitLog::Clock::now();
         pace();
+        if (static const bool tracing = std::getenv("PS2_TRACE") != nullptr; tracing) ps2::trace_line(std::chrono::duration<double, std::milli>(t1 - t0).count(), WaitLog::ms(t1), queued_ms());
         hold_for_menu();
         if (ps2::hitch::on()) {  // PS2_HITCH_LOG=<ms>: a frame of the emulation thread that took long, and what it waited for (docs/hitches.md)
             static auto last = WaitLog::Clock::now();
