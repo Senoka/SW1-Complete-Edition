@@ -1,0 +1,599 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Samurai Warriors Complete Edition",
+  "repo": "Senoka/SW1-Complete-Edition",
+  "inputs": [
+    {
+      "id": "disc1",
+      "role": "disc",
+      "label": "Disc 1: Samurai Warriors (.iso or .chd), USA, SLUS-20878",
+      "help": "The first game. Its characters, stages and stories come from this disc.",
+      "formats": [{"type": "file", "extensions": ["iso", "chd"]}],
+      "check": {"ids": ["SLUS-20878"]}
+    },
+    {
+      "id": "disc2",
+      "role": "disc",
+      "label": "Disc 2: Samurai Warriors: Xtreme Legends (.iso or .chd), USA, SLUS-21080",
+      "help": "The expansion, which the game runs from.",
+      "formats": [{"type": "file", "extensions": ["iso", "chd"]}],
+      "check": {"ids": ["SLUS-21080"]}
+    }
+  ],
+  "prepare": {
+    "program": ["Samurai Warriors Complete Edition.exe"],
+    "args": ["--prepare", "--sw1={input:disc1}", "--xl={input:disc2}"],
+    "label": "Making the game from your discs",
+    "done": ["{data}/game/ps2run.exe", "{data}/game/made.txt"]
+  },
+  "start": {"program": ["Samurai Warriors Complete Edition.exe"], "args": ["--play", "--sw1={input:disc1}", "--xl={input:disc2}"]},
+  "saves": ["{data}/saves/swce.ps2", "{data}/saves/keys.ini"],
+  "config": [{"id": "main", "format": "ini", "file": [{"path": "{data}/saves/keys.ini"}]}],
+  "settings": [
+    {
+      "id": "on_screen",
+      "label": "Soldiers",
+      "group": "Game",
+      "help": "Soldiers on screen at once, originally about 24. Above 128 more of them join the battle too.",
+      "choices": [
+        {"label": "24", "set": {"on_screen": "24"}},
+        {"label": "48", "set": {"on_screen": "48"}},
+        {"label": "64", "set": {"on_screen": "64"}},
+        {"label": "96", "set": {"on_screen": "96"}},
+        {"label": "128", "set": {"on_screen": "128"}},
+        {"label": "160", "set": {"on_screen": "160"}},
+        {"label": "192", "set": {"on_screen": "192"}},
+        {"label": "224", "set": {"on_screen": "224"}}
+      ],
+      "defaults": {"on_screen": "128"}
+    },
+    {
+      "id": "squad_size",
+      "label": "Squad Size",
+      "group": "Game",
+      "help": "Soldiers in each squad, from the next battle on.",
+      "choices": [
+        {"label": "Original", "set": {"squad_size": "original"}},
+        {"label": "10", "set": {"squad_size": "10"}},
+        {"label": "20", "set": {"squad_size": "20"}}
+      ],
+      "defaults": {"squad_size": "original"}
+    },
+    {
+      "id": "skip_castles",
+      "label": "Skip Castles",
+      "group": "Game",
+      "help": "On: a stage is won once its battlefield is. The castle after it is left out and counts as done.",
+      "choices": [{"label": "Off", "set": {"skip_castles": "0"}}, {"label": "On", "set": {"skip_castles": "1"}}],
+      "defaults": {"skip_castles": "0"}
+    },
+    {
+      "id": "turn_lock",
+      "label": "Turn Lock",
+      "group": "Game",
+      "help": "Off: your attacks go where you point the stick, for the whole swing.",
+      "choices": [{"label": "On", "set": {"turn_lock": "1"}}, {"label": "Off", "set": {"turn_lock": "0"}}],
+      "defaults": {"turn_lock": "1"}
+    },
+    {
+      "id": "center_camera",
+      "label": "Center Camera",
+      "group": "Game",
+      "help": "On: L1 turns the camera behind you whatever you do, not only while you stand and guard.",
+      "choices": [{"label": "Off", "set": {"center_camera": "0"}}, {"label": "On", "set": {"center_camera": "1"}}],
+      "defaults": {"center_camera": "0"}
+    },
+    {
+      "id": "window",
+      "label": "Window",
+      "group": "Picture",
+      "in": "args",
+      "help": "F11 switches while you play. Big Picture mode is always full screen.",
+      "choices": [{"label": "Window", "args": []}, {"label": "Full screen", "args": ["--fullscreen"]}]
+    },
+    {
+      "id": "widescreen",
+      "label": "Picture Shape",
+      "group": "Picture",
+      "help": "16:9 shows more at the sides. Nothing is stretched.",
+      "choices": [{"label": "16:9", "set": {"widescreen": "on"}}, {"label": "4:3", "set": {"widescreen": "off"}}],
+      "defaults": {"widescreen": "on"}
+    },
+    {
+      "id": "scale",
+      "label": "Resolution",
+      "group": "Picture",
+      "help": "Sharpness of the picture.",
+      "choices": [
+        {"label": "480p, as on PlayStation 2", "set": {"scale": "1"}},
+        {"label": "720p", "set": {"scale": "2"}},
+        {"label": "1080p", "set": {"scale": "3"}},
+        {"label": "4K", "set": {"scale": "4"}}
+      ],
+      "defaults": {"scale": "1"}
+    },
+    {
+      "id": "field_of_view",
+      "label": "Field of View",
+      "group": "Picture",
+      "help": "How wide you see in battle, from side to side in 16:9. The original is 54 degrees.",
+      "choices": [
+        {"label": "Original", "set": {"field_of_view": "30"}},
+        {"label": "61 degrees", "set": {"field_of_view": "34"}},
+        {"label": "67 degrees", "set": {"field_of_view": "38"}},
+        {"label": "74 degrees", "set": {"field_of_view": "44"}},
+        {"label": "81 degrees", "set": {"field_of_view": "48"}},
+        {"label": "88 degrees", "set": {"field_of_view": "54"}},
+        {"label": "95 degrees", "set": {"field_of_view": "60"}}
+      ],
+      "defaults": {"field_of_view": "30"}
+    },
+    {
+      "id": "camera_height",
+      "label": "Camera Height",
+      "group": "Picture",
+      "help": "How high the camera is in battle.",
+      "choices": [
+        {"label": "Original", "set": {"camera_height": "0"}},
+        {"label": "A little higher", "set": {"camera_height": "9"}},
+        {"label": "Higher", "set": {"camera_height": "18"}},
+        {"label": "High", "set": {"camera_height": "30"}},
+        {"label": "Highest", "set": {"camera_height": "45"}}
+      ],
+      "defaults": {"camera_height": "0"}
+    },
+    {
+      "id": "view_distance",
+      "label": "View Distance",
+      "group": "Picture",
+      "help": "How far you see.",
+      "choices": [
+        {"label": "Original", "set": {"view_distance": "100"}},
+        {"label": "140%", "set": {"view_distance": "140"}},
+        {"label": "200%", "set": {"view_distance": "200"}},
+        {"label": "260%", "set": {"view_distance": "260"}},
+        {"label": "300%", "set": {"view_distance": "300"}},
+        {"label": "400%", "set": {"view_distance": "400"}}
+      ],
+      "defaults": {"view_distance": "100"}
+    },
+    {
+      "id": "soldier_distance",
+      "label": "Troop Distance",
+      "group": "Picture",
+      "help": "How far away soldiers appear.",
+      "choices": [
+        {"label": "Original", "set": {"soldier_distance": "100"}},
+        {"label": "140%", "set": {"soldier_distance": "140"}},
+        {"label": "200%", "set": {"soldier_distance": "200"}},
+        {"label": "260%", "set": {"soldier_distance": "260"}},
+        {"label": "300%", "set": {"soldier_distance": "300"}},
+        {"label": "400%", "set": {"soldier_distance": "400"}}
+      ],
+      "defaults": {"soldier_distance": "100"}
+    },
+    {
+      "id": "hud_size",
+      "label": "HUD Size",
+      "group": "Picture",
+      "help": "Size of the gauges and the map, in 16:9.",
+      "choices": [{"label": "Large", "set": {"hud_size": "100"}}, {"label": "Medium", "set": {"hud_size": "75"}}, {"label": "Small", "set": {"hud_size": "50"}}],
+      "defaults": {"hud_size": "100"}
+    },
+    {
+      "id": "effects",
+      "label": "Effects",
+      "group": "Effects",
+      "help": "Shadows, light, metal, glow and more, all at once. Off is the original look. Advanced options have them one by one.",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "shadows": "0",
+            "lighting": "0",
+            "metal": "0",
+            "skin": "0",
+            "sun_angle": "0",
+            "depth_shade": "0",
+            "sun_shafts": "0",
+            "cloud_shadows": "0",
+            "glow": "0",
+            "focus_blur": "0",
+            "haze": "0",
+            "wet_ground": "0",
+            "motion_blur": "0",
+            "colours": "0",
+            "smooth_edges": "0",
+            "sharpen": "0",
+            "dark_corners": "0",
+            "film_grain": "0",
+            "lens_fringe": "0"
+          }
+        },
+        {
+          "label": "Low",
+          "set": {
+            "shadows": "1",
+            "lighting": "1",
+            "metal": "0",
+            "skin": "0",
+            "sun_angle": "0",
+            "depth_shade": "1",
+            "sun_shafts": "0",
+            "cloud_shadows": "0",
+            "glow": "1",
+            "focus_blur": "0",
+            "haze": "0",
+            "wet_ground": "0",
+            "motion_blur": "0",
+            "colours": "0",
+            "smooth_edges": "1",
+            "sharpen": "1",
+            "dark_corners": "0",
+            "film_grain": "0",
+            "lens_fringe": "0"
+          }
+        },
+        {
+          "label": "Medium",
+          "set": {
+            "shadows": "2",
+            "lighting": "1",
+            "metal": "1",
+            "skin": "1",
+            "sun_angle": "1",
+            "depth_shade": "2",
+            "sun_shafts": "1",
+            "cloud_shadows": "1",
+            "glow": "1",
+            "focus_blur": "0",
+            "haze": "1",
+            "wet_ground": "0",
+            "motion_blur": "0",
+            "colours": "1",
+            "smooth_edges": "1",
+            "sharpen": "1",
+            "dark_corners": "1",
+            "film_grain": "0",
+            "lens_fringe": "0"
+          }
+        },
+        {
+          "label": "High",
+          "set": {
+            "shadows": "3",
+            "lighting": "2",
+            "metal": "2",
+            "skin": "2",
+            "sun_angle": "1",
+            "depth_shade": "2",
+            "sun_shafts": "1",
+            "cloud_shadows": "1",
+            "glow": "2",
+            "focus_blur": "1",
+            "haze": "1",
+            "wet_ground": "1",
+            "motion_blur": "1",
+            "colours": "1",
+            "smooth_edges": "1",
+            "sharpen": "2",
+            "dark_corners": "1",
+            "film_grain": "0",
+            "lens_fringe": "0"
+          }
+        },
+        {
+          "label": "Ultra",
+          "set": {
+            "shadows": "4",
+            "lighting": "2",
+            "metal": "2",
+            "skin": "2",
+            "sun_angle": "1",
+            "depth_shade": "3",
+            "sun_shafts": "2",
+            "cloud_shadows": "1",
+            "glow": "2",
+            "focus_blur": "2",
+            "haze": "1",
+            "wet_ground": "2",
+            "motion_blur": "1",
+            "colours": "1",
+            "smooth_edges": "1",
+            "sharpen": "2",
+            "dark_corners": "1",
+            "film_grain": "1",
+            "lens_fringe": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "shadows": "0",
+        "lighting": "0",
+        "metal": "0",
+        "skin": "0",
+        "sun_angle": "0",
+        "depth_shade": "0",
+        "sun_shafts": "0",
+        "cloud_shadows": "0",
+        "glow": "0",
+        "focus_blur": "0",
+        "haze": "0",
+        "wet_ground": "0",
+        "motion_blur": "0",
+        "colours": "0",
+        "smooth_edges": "0",
+        "sharpen": "0",
+        "dark_corners": "0",
+        "film_grain": "0",
+        "lens_fringe": "0"
+      }
+    },
+    {
+      "id": "shadows",
+      "label": "Shadows",
+      "group": "Effects",
+      "help": "Real shadows of people, trees and walls.",
+      "choices": [
+        {"label": "Off", "set": {"shadows": "0"}},
+        {"label": "Low", "set": {"shadows": "1"}},
+        {"label": "Medium", "set": {"shadows": "2"}},
+        {"label": "High", "set": {"shadows": "3"}},
+        {"label": "Ultra", "set": {"shadows": "4"}}
+      ],
+      "defaults": {"shadows": "0"},
+      "advanced": true
+    },
+    {
+      "id": "lighting",
+      "label": "Lighting",
+      "group": "Effects",
+      "help": "Sunlight that shapes people and ground.",
+      "choices": [{"label": "Off", "set": {"lighting": "0"}}, {"label": "Low", "set": {"lighting": "1"}}, {"label": "High", "set": {"lighting": "2"}}],
+      "defaults": {"lighting": "0"},
+      "advanced": true
+    },
+    {
+      "id": "metal",
+      "label": "Metal",
+      "group": "Effects",
+      "help": "Armor and weapons shine like real metal.",
+      "choices": [{"label": "Off", "set": {"metal": "0"}}, {"label": "Low", "set": {"metal": "1"}}, {"label": "High", "set": {"metal": "2"}}],
+      "defaults": {"metal": "0"},
+      "advanced": true
+    },
+    {
+      "id": "skin",
+      "label": "Skin and Hair",
+      "group": "Effects",
+      "help": "Light sinks into skin and glides along hair.",
+      "choices": [{"label": "Off", "set": {"skin": "0"}}, {"label": "Low", "set": {"skin": "1"}}, {"label": "High", "set": {"skin": "2"}}],
+      "defaults": {"skin": "0"},
+      "advanced": true
+    },
+    {
+      "id": "sun_angle",
+      "label": "Sun Height",
+      "group": "Effects",
+      "help": "Low makes long shadows.",
+      "choices": [{"label": "High", "set": {"sun_angle": "0"}}, {"label": "Medium", "set": {"sun_angle": "1"}}, {"label": "Low", "set": {"sun_angle": "2"}}],
+      "defaults": {"sun_angle": "0"},
+      "advanced": true
+    },
+    {
+      "id": "depth_shade",
+      "label": "Soft Shade",
+      "group": "Effects",
+      "help": "Soft shade in corners and under feet.",
+      "choices": [
+        {"label": "Off", "set": {"depth_shade": "0"}},
+        {"label": "Low", "set": {"depth_shade": "1"}},
+        {"label": "Medium", "set": {"depth_shade": "2"}},
+        {"label": "High", "set": {"depth_shade": "3"}}
+      ],
+      "defaults": {"depth_shade": "0"},
+      "advanced": true
+    },
+    {
+      "id": "sun_shafts",
+      "label": "Sun Shafts",
+      "group": "Effects",
+      "help": "Beams of light from the sun.",
+      "choices": [{"label": "Off", "set": {"sun_shafts": "0"}}, {"label": "Low", "set": {"sun_shafts": "1"}}, {"label": "High", "set": {"sun_shafts": "2"}}],
+      "defaults": {"sun_shafts": "0"},
+      "advanced": true
+    },
+    {
+      "id": "cloud_shadows",
+      "label": "Cloud Shadows",
+      "group": "Effects",
+      "help": "Shadows of clouds drift over the land.",
+      "choices": [
+        {"label": "Off", "set": {"cloud_shadows": "0"}},
+        {"label": "Low", "set": {"cloud_shadows": "1"}},
+        {"label": "High", "set": {"cloud_shadows": "2"}}
+      ],
+      "defaults": {"cloud_shadows": "0"},
+      "advanced": true
+    },
+    {
+      "id": "glow",
+      "label": "Glow",
+      "group": "Effects",
+      "help": "Bright things shine: sparks, fire, blades.",
+      "choices": [
+        {"label": "Off", "set": {"glow": "0"}},
+        {"label": "Low", "set": {"glow": "1"}},
+        {"label": "Medium", "set": {"glow": "2"}},
+        {"label": "High", "set": {"glow": "3"}}
+      ],
+      "defaults": {"glow": "0"},
+      "advanced": true
+    },
+    {
+      "id": "focus_blur",
+      "label": "Depth of Field",
+      "group": "Effects",
+      "help": "What is far away gets soft, as in a film.",
+      "choices": [
+        {"label": "Off", "set": {"focus_blur": "0"}},
+        {"label": "Low", "set": {"focus_blur": "1"}},
+        {"label": "Medium", "set": {"focus_blur": "2"}},
+        {"label": "High", "set": {"focus_blur": "3"}}
+      ],
+      "defaults": {"focus_blur": "0"},
+      "advanced": true
+    },
+    {
+      "id": "haze",
+      "label": "Mist",
+      "group": "Effects",
+      "help": "Mist in the distance and over low ground.",
+      "choices": [{"label": "Off", "set": {"haze": "0"}}, {"label": "Low", "set": {"haze": "1"}}, {"label": "High", "set": {"haze": "2"}}],
+      "defaults": {"haze": "0"},
+      "advanced": true
+    },
+    {
+      "id": "wet_ground",
+      "label": "Wet Ground",
+      "group": "Effects",
+      "help": "In the rain, wet ground mirrors the battle.",
+      "choices": [{"label": "Off", "set": {"wet_ground": "0"}}, {"label": "Low", "set": {"wet_ground": "1"}}, {"label": "High", "set": {"wet_ground": "2"}}],
+      "defaults": {"wet_ground": "0"},
+      "advanced": true
+    },
+    {
+      "id": "weather",
+      "label": "Weather",
+      "group": "Effects",
+      "help": "Only outside, in addition to the weather of the stage.",
+      "choices": [
+        {"label": "Off", "set": {"weather": "0"}},
+        {"label": "Petals", "set": {"weather": "1"}},
+        {"label": "Leaves", "set": {"weather": "2"}},
+        {"label": "Dust", "set": {"weather": "3"}},
+        {"label": "Fireflies", "set": {"weather": "4"}},
+        {"label": "Rain", "set": {"weather": "5"}},
+        {"label": "Snow", "set": {"weather": "6"}}
+      ],
+      "defaults": {"weather": "0"},
+      "advanced": true
+    },
+    {
+      "id": "motion_blur",
+      "label": "Motion Blur",
+      "group": "Effects",
+      "help": "Fast camera turns get smooth.",
+      "choices": [{"label": "Off", "set": {"motion_blur": "0"}}, {"label": "Low", "set": {"motion_blur": "1"}}, {"label": "High", "set": {"motion_blur": "2"}}],
+      "defaults": {"motion_blur": "0"},
+      "advanced": true
+    },
+    {
+      "id": "colours",
+      "label": "Colors",
+      "group": "Effects",
+      "help": "The mood of the picture.",
+      "choices": [
+        {"label": "Normal", "set": {"colours": "0"}},
+        {"label": "Vivid", "set": {"colours": "1"}},
+        {"label": "Warm", "set": {"colours": "2"}},
+        {"label": "Cold", "set": {"colours": "3"}},
+        {"label": "Film", "set": {"colours": "4"}},
+        {"label": "Painted", "set": {"colours": "5"}},
+        {"label": "Mono", "set": {"colours": "6"}}
+      ],
+      "defaults": {"colours": "0"},
+      "advanced": true
+    },
+    {
+      "id": "gamma",
+      "label": "Brightness",
+      "group": "Effects",
+      "help": "Makes dark battlefields easier to see.",
+      "choices": [
+        {"label": "Normal", "set": {"gamma": "0"}},
+        {"label": "Low", "set": {"gamma": "1"}},
+        {"label": "Medium", "set": {"gamma": "2"}},
+        {"label": "High", "set": {"gamma": "3"}},
+        {"label": "Ultra", "set": {"gamma": "4"}}
+      ],
+      "defaults": {"gamma": "0"},
+      "advanced": true
+    },
+    {
+      "id": "smooth_edges",
+      "label": "Smooth Edges",
+      "group": "Effects",
+      "help": "No more stairs on slanting edges.",
+      "choices": [{"label": "Off", "set": {"smooth_edges": "0"}}, {"label": "On", "set": {"smooth_edges": "1"}}],
+      "defaults": {"smooth_edges": "0"},
+      "advanced": true
+    },
+    {
+      "id": "sharpen",
+      "label": "Sharpness",
+      "group": "Effects",
+      "help": "Brings out the detail of the picture.",
+      "choices": [
+        {"label": "Off", "set": {"sharpen": "0"}},
+        {"label": "Low", "set": {"sharpen": "1"}},
+        {"label": "Medium", "set": {"sharpen": "2"}},
+        {"label": "High", "set": {"sharpen": "3"}}
+      ],
+      "defaults": {"sharpen": "0"},
+      "advanced": true
+    },
+    {
+      "id": "dark_corners",
+      "label": "Vignette",
+      "group": "Effects",
+      "help": "The corners of the picture get darker.",
+      "choices": [
+        {"label": "Off", "set": {"dark_corners": "0"}},
+        {"label": "Low", "set": {"dark_corners": "1"}},
+        {"label": "High", "set": {"dark_corners": "2"}}
+      ],
+      "defaults": {"dark_corners": "0"},
+      "advanced": true
+    },
+    {
+      "id": "film_grain",
+      "label": "Film Grain",
+      "group": "Effects",
+      "help": "Fine grain, as on film.",
+      "choices": [{"label": "Off", "set": {"film_grain": "0"}}, {"label": "Low", "set": {"film_grain": "1"}}, {"label": "High", "set": {"film_grain": "2"}}],
+      "defaults": {"film_grain": "0"},
+      "advanced": true
+    },
+    {
+      "id": "lens_fringe",
+      "label": "Lens Fringe",
+      "group": "Effects",
+      "help": "Slight color edges, as from a lens.",
+      "choices": [{"label": "Off", "set": {"lens_fringe": "0"}}, {"label": "On", "set": {"lens_fringe": "1"}}],
+      "defaults": {"lens_fringe": "0"},
+      "advanced": true
+    }
+  ],
+  "folders": {"saves": [{"path": "{data}/saves"}], "logs": [{"path": "{data}/saves/logs"}]},
+  "actions": [
+    {"id": "saves", "label": "Open Saves Folder", "help": "Your memory card, quick saves and settings.", "open": "saves"},
+    {"id": "logs", "label": "Open Logs Folder", "help": "For a report when something goes wrong.", "open": "logs"}
+  ],
+  "exit_codes": {
+    "20": "One of your disc images is not where it was. Pick it again on the game's page.",
+    "21": "The game is not made yet. Press Set Up Again on the game's page."
+  },
+  "looks": {"allowed": false, "reason": "The game has its own: Effects, here and on the second GRAPHICS page of its options."},
+  "system": {
+    "windows": {"version": "10"},
+    "minimum": {
+      "os": "Windows 10 or 11 (64-bit)",
+      "gpu": "A graphics card with Direct3D 12 or Vulkan",
+      "ram": "8 GB",
+      "storage": "2 GB of free space besides the discs"
+    },
+    "notes": "The setup makes the game to match your processor; newer ones (Intel since 2013, AMD since 2015) are the fastest. On an older PC, keep Soldiers, Squad Size and Effects low."
+  }
+}
