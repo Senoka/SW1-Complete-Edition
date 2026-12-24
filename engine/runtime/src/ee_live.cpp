@@ -618,11 +618,20 @@ void add_window_entries(recomp::LiveRequest &request, std::size_t &static_calls,
     request.entries.erase(std::unique(request.entries.begin(), request.entries.end()), request.entries.end());
 }
 
+// The time in milliseconds, but never the same twice: it names a build's folder and files.
+std::atomic<std::uint64_t> g_last_build{0};
+std::uint64_t build_time() {
+    const auto now = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+    std::uint64_t last = g_last_build.load();
+    while (!g_last_build.compare_exchange_weak(last, std::max(now, last + 1))) {}
+    return std::max(now, last + 1);
+}
+
 // Translates, compiles and links one request into a library file of the cache (not loaded yet). `what` names it in messages. A
 // background build compiles below normal priority, never starves into normal on its own, and goes to normal when `urgent` is set.
 Built build_library(recomp::LiveRequest request, const std::string &what, bool background, const std::atomic<bool> *urgent, const std::atomic<bool> *cancel, bool quick = false, bool upgrade = false) {
     Built b;
-    const std::string id = lb::hex(static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()), 11) +
+    const std::string id = lb::hex(build_time(), 11) +
                            (background ? "b" : "") + (request.focused ? "" : "w") + (quick ? "q" : "");
     request.prefix = "m_" + request.name + "_" + id + "_";
     request.stamp = g->stamp;
