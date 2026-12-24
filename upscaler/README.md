@@ -18,5 +18,7 @@ In a "x64 Native Tools" prompt:
 
 `native-access.rs` is added at the end of `src/lib.rs` of [wgpu-native](https://github.com/gfx-rs/wgpu-native) v29.0.1.1, which is then built with
 `cargo build --release --target x86_64-pc-windows-gnullvm`: three functions that give the Direct3D 12 objects behind the library's own.
+Before that, `patch_wgpu_hal.py <wgpu-native folder> <wgpu-hal 29.0.3>` lets it keep translated shaders as files (`shader_store.rs`). The ready-made ones for the zip go
+into `engine/third_party/shaders`: what `ps2run.exe --prepare-shaders` writes into the folder named by the environment variable `SWCE_SHADERS`, once for each `PS2_SCALE` 1 to 4.
 
 For the ready-made zip the four DLLs go into `engine/third_party/upscaler`, and the library into `engine/third_party/wgpu-native/lib`.

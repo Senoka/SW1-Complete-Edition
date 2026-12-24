@@ -26,6 +26,8 @@
 #include "ps2/state_request.hpp"
 #include "ps2/system.hpp"
 #include "ps2/effects.hpp"
+#include "ps2/pace_log.hpp"
+#include "ps2/lighter.hpp"
 #include "ps2/video.hpp"
 
 #ifdef __EMSCRIPTEN__
@@ -470,6 +472,7 @@ void apply_patches(bool boot) {
     if (has_graphics_settings()) {
         options_page::frame();
         watch_game_speed();
+        pace_log::frame(frame_count());
     }
 }
 
@@ -1540,6 +1543,7 @@ void run_vu_thread() {
     gs::queue::Ring &in = gs::queue::vu();
     crash::enter_thread(crash::Thread::VectorUnit);
     thread_tune(Who::Vu);
+    pace_log::thread(1);
     // PS2_VU_SPIN=<microseconds>: look for new work this long before going to sleep (a sleep and a wake-up cost a system call each)
     static const long spin_us = std::atol(os::env("PS2_VU_SPIN").c_str());
     // What this thread hands to the drawing thread goes in batches: the packets of the vector programs and of
@@ -1610,6 +1614,7 @@ Rendered render_pending(bool surface, const std::function<void(const std::uint32
         tuned = true;
         crash::enter_thread(crash::Thread::Gpu);
         thread_tune(Who::Render);
+        pace_log::thread(2);
     }
     core_sample(Who::Render);
     crash::test_poll(crash::Thread::Gpu);
@@ -1723,13 +1728,14 @@ void set_graphics_settings(const GraphicsSettings &s) {
     effects::set_upscaling(s.upscaling);
     g_v_sync.store(s.v_sync != 0);
     g_buttons.store(std::clamp(s.buttons, 0, 2));
+    lighter::set_detail(s.soldier_detail);
 }
 namespace {
 std::atomic<bool> g_xbox_pad{false};
 }
 void effects::set_xbox_pad(bool on) { g_xbox_pad = on; }
 bool effects::xbox_buttons() { return g_buttons.load() == 2 || (!g_buttons.load() && g_xbox_pad.load()); }
-GraphicsSettings graphics_settings() { return {g_view_distance.load(), g_soldier_distance.load(), g_on_screen.load(), g_squad_size.load(), g_skip_castles.load(), g_field_of_view.load(), g_camera_height.load(), g_turn_lock.load(), g_center_camera.load(), effects::upscaling(), g_v_sync.load(), g_buttons.load()}; }
+GraphicsSettings graphics_settings() { return {g_view_distance.load(), g_soldier_distance.load(), g_on_screen.load(), g_squad_size.load(), g_skip_castles.load(), g_field_of_view.load(), g_camera_height.load(), g_turn_lock.load(), g_center_camera.load(), effects::upscaling(), g_v_sync.load(), g_buttons.load(), lighter::detail()}; }
 
 bool widescreen_wanted() {
     const int asked = g_wide_request.load();

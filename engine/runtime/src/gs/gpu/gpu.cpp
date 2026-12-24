@@ -9,6 +9,7 @@
 #include "ps2/video.hpp"
 
 #include "ps2/effects.hpp"
+#include "ps2/hidden.hpp"
 #include <webgpu/webgpu.h>
 #ifndef __EMSCRIPTEN__
 #include <webgpu/wgpu.h>
@@ -29,6 +30,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -159,10 +161,13 @@ bool g_fx_people = false, g_fx_blobs = false;       // the people are being draw
 std::uint32_t g_fx_caster_z = ~0u;                  // people farther than this z cast no shadow
 std::atomic<std::uint32_t> g_errors{0};              // the graphics card refused something
 std::uint64_t g_fx_last = 0;                        // the frame the effects ran last
-std::vector<std::uint32_t> g_fx_people_shapes;      // fx.inl, FxJob::casters
 bool g_fx_metal = false;                            // the shapes of metal are marked
 void fx_sheet(std::uint32_t dbp, std::uint64_t key);
 void up_ask();
+bool up_make_blit();                                // upscale.inl
+bool make_overlay_pipeline();
+void walls_after_submit();                          // hidden.inl
+extern bool g_walls_open;
 const std::uint8_t *buttons_upload(const std::uint8_t *bytes, std::size_t size);  // buttons.inl
 void buttons_refresh();
 extern int g_buttons_shown;
@@ -3968,6 +3973,7 @@ void blit_check() {
     wgpuTextureRelease(tex[1]);
 }
 
+#include "people.inl"
 #include "fx.inl"
 #include "upscale.inl"
 
@@ -4027,6 +4033,7 @@ void profile_submit(WGPUTextureView present_view) {
     wgpuCommandBufferRelease(cmd);
     wgpuCommandEncoderRelease(enc);
     up_run();  // (seen from the next picture on)
+    walls_after_submit();
     if (timed) {
         bool done = false;
         WGPUBufferMapCallbackInfo cb = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
@@ -4275,6 +4282,7 @@ void submit(WGPUTextureView present_view = nullptr) {
     if (wt::g_on) --wt::g_calls[wt::kSubmit];
     if (g_live) hw::live_submitted();
     hw::memlog_tick(g_instance, g_queue, frame_count());  // PS2_GPU_HW_MEMLOG=<n>
+    walls_after_submit();
     if (measure) {
         wt::Scope s(wt::kCopy);
         g_query_pending = true;
@@ -5216,6 +5224,16 @@ static std::string find_dxc() {
     return {};
 }
 
+// Where the graphics library keeps translated shaders: the folder shaders next to the program, where the setup has put the ready-made ones.
+static void keep_shaders() {
+#ifdef _WIN32
+    if (!os::env("SWCE_SHADERS").empty()) return;
+    wchar_t buf[1024] = {};
+    const unsigned long n = GetModuleFileNameW(nullptr, buf, 1024);
+    if (n && n < 1024) _wputenv_s(L"SWCE_SHADERS", (std::filesystem::path(std::wstring(buf, n)).parent_path() / "shaders").c_str());
+#endif
+}
+
 static const char *g_dx12_compiler = nullptr;  // "DXC" or "FXC" once Direct3D 12 is open
 
 // One try at starting a graphics API: an instance, an adapter and a device. On failure everything made is released again and false comes
@@ -5324,6 +5342,7 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
 static bool compile_pipelines();
 
 bool init(Mode m) {
+    keep_shaders();
     if (m == Mode::off) return false;
     if (const std::string v = os::env("PS2_BATCH_LOG"); !v.empty()) {
         g_batch_log = true;
@@ -5486,9 +5505,13 @@ bool init(Mode m) {
     g_pipeline_layout = wgpuDeviceCreatePipelineLayout(g_device, &pld);
 
     fx_exact(0);
+    const auto shaders_began = std::chrono::steady_clock::now();
+    if (!hw::enabled()) fx_ready();  // beside the draw programs
     if (!compile_pipelines()) return false;
     ensure_capacity();
-    if (ps2::effects::any() && !hw::enabled()) fx_ready();
+    fx_wait();
+    pipeline_of({kRaster, 0, 0, 0, true});  // (waits for the mipmap ones)
+    std::fprintf(stderr, "[gpu] all shaders ready after %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - shaders_began).count());
     up_ask();
     if (hw::enabled() && !g_bench.configured && os::env("PS2_GPU_HW_LIVE") != "0") {  // PS2_GPU_HW=1 without the bench draws the running game's plain shapes on the card
         hw::Context hc{g_device, g_queue, g_vram, g_tables, g_clut, g_scratch, g_cache, g_layout, {}, kUpload, kLoadClut, kRaster, kDecode, kSnapshot, g_scale, nullptr, bytes_of_vram(), kGsShader};
@@ -5636,10 +5659,9 @@ static bool compile_pipelines() {
         g_raster_mip_thread = new std::thread(build_mip);
     }
 #endif
-    for (int i = 0; i < kPipelines; ++i) {
-        g_pipelines[i] = make_pipeline(i, false);
+    at_once(kPipelines, [&](int i) { g_pipelines[i] = make_pipeline(i, false); });
+    for (int i = 0; i < kPipelines; ++i)
         if (!g_pipelines[i]) return false;
-    }
     if (strips && !(g_raster_strips = make_pipeline(kRaster, false, true))) return false;
     std::fprintf(stderr, "[gpu] %d shaders compiled in %.0f ms\n", kPipelines, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - compile_start).count());
 #ifdef __EMSCRIPTEN__
@@ -5686,8 +5708,7 @@ void draw(const State &st, const Vertex *v, int count) {
         if (fx_blob(st, attr)) {  // the round shadows are drawn among the people: they are no part of a body
             if (g_fx_blobs) return;
         } else if (count == 3 && prim >= 3 && prim <= 5 && !(c.zbuf >> 32 & 1u) && (c.test & 0x3FFFu) != 0x1FF9u) {  // (what leaves no depth is smoke, dust or a weapon's trail)
-            if (g_fx_people) fx_caster(v);
-            if (g_up_people) up_person(v, c.tex0);
+            person(v, c.tex0);
         }
     } else if (g_fx_blobs && fx_blob(st, attr)) [[unlikely]] {
         return;
@@ -6040,6 +6061,11 @@ void draw(const State &st, const Vertex *v, int count) {
     }
 }
 
+namespace {
+#include "hidden.inl"
+}  // namespace
+void scenery(const State &s, std::uint32_t serial) { walls(s, serial); }
+
 // The game's drawing of the people begins or ends (effects.cpp).
 void people(bool on) {
     if (g_mode == Mode::off || hw::enabled() || on == g_fx_people) return;
@@ -6048,12 +6074,12 @@ void people(bool on) {
     const bool lately = g_fx_state == 1 && ps2::effects::any() && frame_count() - g_fx_last <= 8;
     g_fx_people = on && lately;
     g_up_people = on && up_kind(want) != 0;
-    if (on) g_up_now.clear();
     g_fx_metal = g_fx_people && (want[ps2::effects::kMetal] != 0 || want[ps2::effects::kSkin] != 0);
     if (on) {
-        g_fx_people_shapes.clear();
+        g_people_now->count = 0;
         g_fx_blobs = lately && want[ps2::effects::kShadows] != 0;
         if (!want[ps2::effects::kShadows]) g_fx_caster_z = ~0u;
+        g_people_caster_z = g_fx_people ? g_fx_caster_z : ~0u;
     }
 }
 
@@ -6077,14 +6103,12 @@ void effects(const State &s, const std::uint32_t *words) {
     static std::uint32_t logged = 0;
     const bool say = log && logged++ % 120 == 0;
     if (say) std::fprintf(stderr, "[fx] frame %u view %u: frame %X w%u psm %X, z %X psm %X, scissor %u-%u %u-%u, offset %llu %llu, %zu people's triangles, fog %06X\n", words[20], words[19], row[1], row[2], row[3], row[5], row[6], x0, x1, y0, y1,
-                          static_cast<unsigned long long>(c.xyoffset & 0xFFFFu) / 16, static_cast<unsigned long long>((c.xyoffset >> 32) & 0xFFFFu) / 16, g_fx_people_shapes.size() / 6, static_cast<unsigned>(s.fogcol & 0xFFFFFFu));
+                          static_cast<unsigned long long>(c.xyoffset & 0xFFFFu) / 16, static_cast<unsigned long long>((c.xyoffset >> 32) & 0xFFFFu) / 16, g_people_now->count, static_cast<unsigned>(s.fogcol & 0xFFFFFFu));
     if (row[3] != 0 || !row[2] || row[2] > 16 || x1 <= x0 || y1 <= y0) return;
     if (!fx_fill(f, words)) {
         if (say) std::fprintf(stderr, "[fx] no camera to go by\n");
         return;
     }
-    f.casters.swap(g_fx_people_shapes);
-    g_fx_people_shapes.clear();
     f.width = row[2] * 64u * g_scale;
     f.height = (y1 < 224 ? 224u : 512u) * g_scale;
     f.right = (x1 + 1) * g_scale;
@@ -6726,6 +6750,7 @@ bool attach_surface(const SurfaceTarget &target) {
     rd.fragment = &fragment;
     g_blit = wgpuDeviceCreateRenderPipeline(g_device, &rd);
     wgpuShaderModuleRelease(module);
+    if (g_blit) up_make_blit(), g_overlay.pipeline || make_overlay_pipeline();
     if (const std::string path = os::env("PS2_BLIT_CHECK"); !path.empty() && !g_blit_ref) {
         std::string ref_text;
         if (std::FILE *f = os::open(path.c_str(), "rb")) {

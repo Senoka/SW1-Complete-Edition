@@ -4,6 +4,8 @@
 // the people, and when everything but the HUD is drawn. Each time a small packet goes into the game's own drawing list, so that it
 // reaches the drawing at the right place: writes to the register 0x7F, which the console's GS does not have (gs.cpp).
 #include "ps2/effects.hpp"
+#include "ps2/hidden.hpp"
+#include "ps2/lighter.hpp"
 #include "ps2/memory.hpp"
 #include "ps2/system.hpp"
 
@@ -99,7 +101,15 @@ u32 mark(u32 kind) {
     static u32 said[3] = {};
     if (log && said[kind % 3]++ % 300 == 0) std::fprintf(stderr, "[fx] mark %u, list %08X, camera %08X %u\n", kind, ld32(kList), ld32(kCamera), ld8(kCameraIndex));
     static bool people = false;  // a "people begin" went out
-    if (kind == 1 ? !people : !any()) return 0;
+    u32 walls = 0;  // the picture's number for hidden.cpp
+    if (kind == 0) {
+        const u32 record = ld32(kCamera);
+        const bool good = record >= 0x00100000u && record <= 0x01FFF000u;
+        lighter::before_people(good ? record + kScreen : 0u);
+        walls = hidden::before_people(good && place() & kIndoors, ld32(0x00364AF0u - 0x7748u) != 2u, record + kScreen);
+    }
+    if (kind == 1) lighter::after_people();
+    if (kind == 1 ? !people : !any() && !walls) return 0;
     const u32 at = ld32(kList);
     if (at < 0x00100000u || (at & 15u) || at > 0x0FFFF000u) return 0;
     u32 words[kWords], first = 0, count = 1;
@@ -116,7 +126,7 @@ u32 mark(u32 kind) {
     } else {
         people = kind == 0;
         first = kind == 0 ? kPeopleBegin : kPeopleEnd;
-        words[0] = 0;
+        words[0] = walls;
     }
     u32 p = at;
     const auto put = [&p](u32 a, u32 b, u32 c, u32 d) {

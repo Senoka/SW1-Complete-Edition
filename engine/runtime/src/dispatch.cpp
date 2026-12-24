@@ -350,6 +350,24 @@ int serving_rank(std::uint32_t pc) {
     return -1;
 }
 
+// Whether every part of the range with code in it (something that returns) is the program's own or a module's in place.
+static bool part_covered(std::uint32_t from, std::uint32_t end) {
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> parts;
+    for (std::size_t k = 0; k < g_modules.size(); ++k) {
+        const ModuleInfo &m = g_modules[k];
+        if (g_kinds[k] == kModule && m.fixed_base && m.fixed_base < end && m.fixed_base + m.size > from && loaded_at(m, m.fixed_base)) parts.emplace_back(m.fixed_base, m.fixed_base + m.size);
+    }
+    for (std::uint32_t pc = from; pc < end; pc += 4) {
+        if (ld32(pc) != 0x03E00008u) continue;  // jr ra
+        const UnitInfo *u = unit_for(pc);
+        if (u && pc - u->base < g_unit_size) continue;
+        bool in = false;
+        for (const auto &[a, b] : parts) in |= pc >= a && pc < b;
+        if (!in) return false;
+    }
+    return true;
+}
+
 bool window_covered(std::uint32_t base, std::uint32_t size) {
     // A module that holds the range, whatever base it begins at (windows are steps of 16 KiB in one area, and a window inside a
     // translated one holds the same code).
@@ -358,7 +376,7 @@ bool window_covered(std::uint32_t base, std::uint32_t size) {
         const ModuleInfo &m = g_modules[k];
         if (g_kinds[k] != kViewPartial && m.fixed_base && base >= m.fixed_base && base - m.fixed_base <= m.size && size <= m.size - (base - m.fixed_base) && loaded_at(m, m.fixed_base)) return true;
     }
-    return false;
+    return part_covered(base, base + size);
 }
 
 std::string module_report(std::uint32_t pc) {

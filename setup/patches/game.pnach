@@ -2055,6 +2055,16 @@ patch=1,EE,06006120,word,27BD0010
 patch=1,EE,00163BD8,word,0D801800
 patch=1,EE,00163AB8,word,0D801840
 
+[Battle\People behind walls]
+patch=1,EE,06006400,word,00641821
+patch=1,EE,06006404,word,90636800
+patch=1,EE,06006408,word,92420221
+patch=1,EE,0600640C,word,00431025
+patch=1,EE,06006410,word,0808E623
+patch=1,EE,06006414,word,30420004
+patch=1,EE,00239884,word,09801900
+patch=1,EE,00239888,word,3C030600
+
 [Battle\Turn lock]
 patch=1,EE,06006140,word,3C030600
 patch=1,EE,06006144,word,8C635834

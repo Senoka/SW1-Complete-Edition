@@ -1020,6 +1020,7 @@ void write(std::uint32_t reg, std::uint64_t value) {
         if (value >> 48 != ps2::effects::kTag) break;
 #ifdef PS2_GPU
         if (!gpu_on() || cpu_raster()) break;
+        if (index == ps2::effects::kPeopleBegin) gpu::scenery(s, static_cast<std::uint32_t>(value));
         if (index == ps2::effects::kPeopleBegin || index == ps2::effects::kPeopleEnd) gpu::people(index == ps2::effects::kPeopleBegin);
 #endif
         if (index >= ps2::effects::kWords) break;

@@ -275,6 +275,22 @@ def link(objects):
         stop('The game is running, so it cannot be replaced. Close it and try again.')
 
 
+def shaders():
+    """The shaders come translated with the download (what is missing for this graphics card is translated now). The card's driver has a step of
+    its own, which it remembers for each program: done here once for every RESOLUTION, so that no start of the game has to wait for it."""
+    place = os.path.join(GAME, 'shaders')
+    if os.path.isdir(os.path.join(READY, 'shaders')):
+        shutil.copytree(os.path.join(READY, 'shaders'), place, dirs_exist_ok=True)
+    until = time.time() + 180
+    for scale in (4, 3, 2, 1):
+        progress(0.985 + 0.003 * (4 - scale), 'Preparing the shaders for your graphics card, %d of 4' % (5 - scale))
+        try:
+            subprocess.run([os.path.join(GAME, 'ps2run.exe'), '--prepare-shaders'], cwd=GAME, env={**os.environ, 'PS2_SCALE': str(scale)}, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=max(1, until - time.time()))
+        except (OSError, subprocess.SubprocessError):
+            return say('the shaders were not prepared: the game does it when it starts')
+
+
 def main():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     start = time.time()
@@ -296,6 +312,7 @@ def main():
     objects = compile_all(lambda done, all_: progress(0.16 + 0.82 * done / all_, 'Building the game, part %d of %d' % (done, all_)))
     progress(0.98, 'Putting the game together')
     link(objects)
+    shaders()
     open(os.path.join(GAME, 'made.txt'), 'w', encoding='utf-8', newline='\n').write(made())  # the program sees an update by it
     say('done after %d s' % (time.time() - start))
     progress(1, 'The game is ready')

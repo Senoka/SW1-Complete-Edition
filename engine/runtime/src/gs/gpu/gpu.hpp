@@ -30,6 +30,7 @@ bool init(Mode m);
 void draw(const State &s, const Vertex *v, int count);
 void people(bool on);                                    // for the effects (ps2/effects.hpp)
 void effects(const State &s, const std::uint32_t *words);
+void scenery(const State &s, std::uint32_t serial);        // for ps2/hidden.hpp
 void image_begin(const State &s);
 void image_data(const std::uint8_t *data, std::size_t bytes);
 void local_copy(const State &s);

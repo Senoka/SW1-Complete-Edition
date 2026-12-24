@@ -13,21 +13,21 @@ struct FxJob {
     float v[kFxWords][4] = {};  // fx.wgsl's f()
     std::uint32_t width = 0, height = 0, right = 0, bottom = 0;  // the frame, and where the view's box ends, in samples
     std::uint32_t shadow_size = 0;       // a cascade's side
-    std::vector<std::uint32_t> casters;  // the people's triangles: x | y << 16 in sixteenths of a pixel, z; two words a corner
+    std::shared_ptr<PeopleWork> people;  // what the helpers make of the people's triangles (people.inl)
     E::Values on{};
+    std::uint32_t walls = 0;           // no effects but the map of the scenery (hidden.inl): the picture's number
     // upscale.inl
     int up = 0;                        // 1 FSR, 2 DLSS, 3 TAA
     std::uint32_t scene = 0;
     float shift[2] = {}, fov = 0;      // how far the scene was drawn to the side, in samples; the view's height in radians
     bool fresh = false, moved_on = false;
-    std::vector<std::uint32_t> moves;  // the people's triangles now and before
 };
 std::vector<FxJob> g_fx_jobs;  // of the submit being built
 
-enum FxPass { kFxFetch, kFxPut, kFxPrep, kFxSmoothA, kFxSmoothB, kFxShade, kFxBlurX, kFxBlurY, kFxLight, kFxSkin, kFxShafts, kFxMotion, kFxBlurDown, kFxBlurDisc, kFxBlurMix, kFxGlowFirst, kFxGlowDown, kFxGlowUp, kFxGrade, kFxFinish, kFxVectors, kFxSteady, kFxPasses };
-constexpr const char *kFxEntries[kFxPasses] = {"fetch", "put", "prep", "smooth_a", "smooth_b", "shade", "blur_x", "blur_y", "light", "skin", "shafts", "motion", "blur_down", "blur_disc", "blur_mix", "glow_first", "glow_down", "glow_up", "grade", "finish", "vectors", "steady"};
+enum FxPass { kFxFetch, kFxPut, kFxPrep, kFxSmoothA, kFxSmoothB, kFxShade, kFxBlurX, kFxBlurY, kFxLight, kFxSkin, kFxShafts, kFxMotion, kFxBlurDown, kFxBlurDisc, kFxBlurMix, kFxGlowFirst, kFxGlowDown, kFxGlowUp, kFxGrade, kFxFinish, kFxVectors, kFxSteady, kFxWalls, kFxPasses };
+constexpr const char *kFxEntries[kFxPasses] = {"fetch", "put", "prep", "smooth_a", "smooth_b", "shade", "blur_x", "blur_y", "light", "skin", "shafts", "motion", "blur_down", "blur_disc", "blur_mix", "glow_first", "glow_down", "glow_up", "grade", "finish", "vectors", "steady", "walls"};
 constexpr std::uint32_t kGlowLevels = 6;
-enum FxTexture { kTexDummy, kTexDummyDepth, kTexDummy16, kTexDummy8, kTexDummy32, kTexFrame, kTexDist, kTexA, kTexB, kTexC, kTexD, kTexNormals, kTexNormals2, kTexShade, kTexShade2, kTexBeams, kTexBeams2, kTexSoft, kTexSoft2, kTexShadow, kTexMoves, kTexMovesDepth, kTexVectors, kTexPast, kTexPast2, kTexGlow, kTexGlowUp = kTexGlow + kGlowLevels, kFxTextures = kTexGlowUp + kGlowLevels };
+enum FxTexture { kTexDummy, kTexDummyDepth, kTexDummy16, kTexDummy8, kTexDummy32, kTexFrame, kTexDist, kTexA, kTexB, kTexC, kTexD, kTexNormals, kTexNormals2, kTexShade, kTexShade2, kTexBeams, kTexBeams2, kTexSoft, kTexSoft2, kTexShadow, kTexMoves, kTexMovesDepth, kTexVectors, kTexPast, kTexPast2, kTexWalls, kTexGlow, kTexGlowUp = kTexGlow + kGlowLevels, kFxTextures = kTexGlowUp + kGlowLevels };
 struct FxTex {
     WGPUTexture texture = nullptr;
     WGPUTextureView view = nullptr;
@@ -155,13 +155,14 @@ bool fx_make() {
     md.nextInChain = &source.chain;
     const WGPUShaderModule module = wgpuDeviceCreateShaderModule(g_device, &md);
     if (!module) return false;
-    for (int i = 0; i < kFxPasses; ++i) {
+    at_once(kFxPasses, [&](int i) {
         WGPUComputePipelineDescriptor cd = WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;
-        cd.layout = i <= kFxPut ? two_layout : one_layout;
+        cd.layout = i <= kFxPut || i == kFxWalls ? two_layout : one_layout;
         cd.compute.module = module;
         cd.compute.entryPoint = view(kFxEntries[i]);
-        if (!(g_fx_pipelines[i] = wgpuDeviceCreateComputePipeline(g_device, &cd))) return false;
-    }
+        g_fx_pipelines[i] = wgpuDeviceCreateComputePipeline(g_device, &cd);
+    });
+    if (!std::all_of(std::begin(g_fx_pipelines), std::end(g_fx_pipelines), [](const auto &p) { return p != nullptr; })) return false;
     WGPUDepthStencilState depth = WGPU_DEPTH_STENCIL_STATE_INIT;
     depth.format = WGPUTextureFormat_Depth32Float;
     depth.depthWriteEnabled = WGPUOptionalBool_True;
@@ -217,7 +218,7 @@ bool fx_make() {
     return true;
 }
 
-// The programs are made beside the game: it goes on without the effects until they are there.
+// The programs are made at the start (init), beside the draw programs; fx_wait waits for them, so that nothing is left to make in a battle.
 bool fx_ready() {
     if (g_fx_state == 0) {
         g_fx_state = 2;
@@ -233,6 +234,12 @@ bool fx_ready() {
 #endif
     }
     return g_fx_state == 1;
+}
+
+void fx_wait() {
+#ifndef __EMSCRIPTEN__
+    while (g_fx_state == 2) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+#endif
 }
 
 // ---- Carrying it out
@@ -269,7 +276,9 @@ WGPUBindGroup fx_group(std::uint32_t slot, const FxBind &b, WGPUTextureView dist
 }
 
 // Between compute passes. `stamp`: two places of the profile's time stamps, or -1.
+void encode_walls(WGPUCommandEncoder enc, const FxJob &f, std::uint32_t slot);
 void encode_fx(WGPUCommandEncoder enc, FxJob &f, std::uint32_t index, int stamp = -1) {
+    if (f.walls) return encode_walls(enc, f, index % kFxSlots);
     g_fx_idle = 0;
     const auto on = [&](E::Effect effect) { return f.on[effect] != 0; };
     const std::uint32_t W = f.width, H = f.height, slot = index % kFxSlots;
@@ -285,13 +294,14 @@ void encode_fx(WGPUCommandEncoder enc, FxJob &f, std::uint32_t index, int stamp 
     if (stamp >= 0) begin.beginningOfPassWriteIndex = static_cast<std::uint32_t>(stamp), end.endOfPassWriteIndex = static_cast<std::uint32_t>(stamp) + 1;
 
     // The people's triangles: two views of one submit each have a half of the buffer.
-    const std::uint64_t bytes = f.casters.size() * 4, half = static_cast<std::uint64_t>(index & 1u);
+    if (f.people) f.people->pieces.wait();
+    const std::uint64_t casters = f.people ? f.people->casters() : 0, bytes = casters * 4, half = static_cast<std::uint64_t>(index & 1u);
     if (!g_fx_casters || bytes * 2 > g_fx_casters_size) {
         if (g_fx_casters) wgpuBufferRelease(g_fx_casters);
         g_fx_casters_size = std::max<std::uint64_t>((bytes * 3 + 0xFFFFFu) & ~0xFFFFFull, 2u << 20);
         g_fx_casters = make_buffer(g_fx_casters_size, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
     }
-    if (bytes) wgpuQueueWriteBuffer(g_queue, g_fx_casters, half * (g_fx_casters_size / 2), f.casters.data(), bytes);
+    if (bytes) people_upload(g_fx_casters, half * (g_fx_casters_size / 2), *f.people, &PeopleWork::Part::casters);
     WGPUBuffer buffers[4] = {g_vram, g_tables, g_exact_depths, g_fx_casters};
     WGPUBindGroupEntry me[4] = {};
     for (std::uint32_t i = 0; i < 4; ++i) {
@@ -324,10 +334,10 @@ void encode_fx(WGPUCommandEncoder enc, FxJob &f, std::uint32_t index, int stamp 
         wgpuRenderPassEncoderSetBindGroup(pass, 0, group({}), 0, nullptr);
         wgpuRenderPassEncoderSetBindGroup(pass, 1, memory, 0, nullptr);
         const std::uint32_t first = static_cast<std::uint32_t>(half * (g_fx_casters_size / 2) / 8), side = f.shadow_size;
-        for (std::uint32_t c = 0; c < cascades && !f.casters.empty(); ++c) {
+        for (std::uint32_t c = 0; c < cascades && casters; ++c) {
             wgpuRenderPassEncoderSetViewport(pass, static_cast<float>(c * side), 0.0f, static_cast<float>(side), static_cast<float>(side), 0.0f, 1.0f);
             wgpuRenderPassEncoderSetScissorRect(pass, c * side, 0, side, side);
-            wgpuRenderPassEncoderDraw(pass, static_cast<std::uint32_t>(f.casters.size() / 2), 1, first, c);
+            wgpuRenderPassEncoderDraw(pass, static_cast<std::uint32_t>(casters / 2), 1, first, c);
         }
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);
@@ -449,13 +459,13 @@ void encode_fx(WGPUCommandEncoder enc, FxJob &f, std::uint32_t index, int stamp 
         run(kFxGrade, {.t0 = now, .t1 = glow, .t2 = beams, .out8 = done});
     }
     const auto encode_up = [&](FxJob &) -> WGPUTextureView {
-        const std::uint64_t moved = f.moves.size() * 4;
+        const std::uint64_t moved = f.people ? f.people->moves() * 4 : 0;
         if (!g_fx_moved || moved > g_fx_moved_size) {
             if (g_fx_moved) wgpuBufferRelease(g_fx_moved);
             g_fx_moved_size = std::max<std::uint64_t>((moved * 3 / 2 + 0xFFFFFu) & ~0xFFFFFull, 2u << 20);
             g_fx_moved = make_buffer(g_fx_moved_size, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
         }
-        if (moved) wgpuQueueWriteBuffer(g_queue, g_fx_moved, 0, f.moves.data(), moved);
+        if (moved) people_upload(g_fx_moved, 0, *f.people, &PeopleWork::Part::moves);
         me[3].buffer = g_fx_moved;
         const WGPUBindGroup with_moves = wgpuDeviceCreateBindGroup(g_device, &gd);
         groups.push_back(with_moves);
@@ -480,7 +490,7 @@ void encode_fx(WGPUCommandEncoder enc, FxJob &f, std::uint32_t index, int stamp 
                 wgpuRenderPassEncoderSetPipeline(draw, g_fx_moves);
                 wgpuRenderPassEncoderSetBindGroup(draw, 0, group({}), 0, nullptr);
                 wgpuRenderPassEncoderSetBindGroup(draw, 1, with_moves, 0, nullptr);
-                wgpuRenderPassEncoderDraw(draw, static_cast<std::uint32_t>(f.moves.size() / 3), 1, 0, 0);
+                wgpuRenderPassEncoderDraw(draw, static_cast<std::uint32_t>(moved / 12), 1, 0, 0);
             }
             wgpuRenderPassEncoderEnd(draw);
             wgpuRenderPassEncoderRelease(draw);
@@ -665,15 +675,6 @@ bool fx_fill(FxJob &f, const std::uint32_t *words) {
     for (int i = 0; i < 3; ++i) f.v[43][i] = static_cast<float>(seconds * w.wind[i] / w.box - std::floor(seconds * w.wind[i] / w.box));
     put(44, forward.x * w.box * 0.40, forward.y * w.box * 0.40, forward.z * w.box * 0.40, 0);
     return true;
-}
-
-// One of the people's triangles, as the shadow maps want it (draw()).
-void fx_caster(const Vertex *v) {
-    if (std::max({v[0].z, v[1].z, v[2].z}) < g_fx_caster_z) return;  // too far off for a shadow
-    if (!v[0].z || !v[1].z || !v[2].z) return;
-    std::uint32_t words[6];
-    for (int i = 0; i < 3; ++i) words[i * 2] = (v[i].x & 0xFFFFu) | v[i].y << 16, words[i * 2 + 1] = v[i].z;
-    g_fx_people_shapes.insert(g_fx_people_shapes.end(), words, words + 6);
 }
 
 // The game's round shadows: the only shapes with this alpha test (ones that pass write no depth).

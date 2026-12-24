@@ -107,13 +107,18 @@ def main():
     target = os.path.abspath(words[3] if len(words) > 3 else os.path.join(ROOT, 'SW1-Complete-Edition-%s-Windows-x64.zip' % version))
     known = next((w[8:] for w in sys.argv[1:] if w.startswith('--check=')), None)
     known = checks.Known(known) if known else None
-    ready = {}
+    ready, quick = {}, os.environ.get('SWCE_QUICK')  # SWCE_QUICK=avx2: a trial zip with that engine only, not for others
     for kind in KINDS:
+        if quick and kind not in (quick, 'any'):
+            continue
         print('the engine for "%s"' % kind, flush=True)
         ready.update(compile_engine(llvm, kind, int(os.environ.get('PS2_JOBS', '4'))))
     third = os.path.join(ENGINE, 'third_party')
     foreign = {'libSDL2.dll.a': 'sdl2/lib/libSDL2.dll.a', 'SDL2.dll': 'sdl2/bin/SDL2.dll', 'libwgpu_native.a': 'wgpu-native/lib/libwgpu_native.a', 'dxcompiler.dll': 'dxc/dxcompiler.dll'}
     foreign.update({name: 'upscaler/' + name for name in ('swce_upscaler.dll', 'nvngx_dlss.dll', 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll')})  # DLSS and FSR
+
+    for path in glob.glob(os.path.join(third, 'shaders', '*.dxil')):  # translated beforehand (runtime/src/gs/gpu/gpu.cpp, keep_shaders)
+        foreign['shaders/' + os.path.basename(path)] = 'shaders/' + os.path.basename(path)
 
     zipped, folder = [], tempfile.mkdtemp()  # every file of the zip: its name there, where it is, and whose it is
     add = lambda name, path, whose: zipped.append((name, path, whose))
@@ -150,17 +155,17 @@ def main():
     if bad:
         sys.exit('%d problems: nothing was written' % bad)
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    with zipfile.ZipFile(target + '.part', 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as out:
+    with zipfile.ZipFile(target + '.part', 'w', zipfile.ZIP_DEFLATED, compresslevel=1 if quick else 9) as out:
         for name, path, _ in zipped:
-            out.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), open(path, 'rb').read(), zipfile.ZIP_DEFLATED, 9)
+            out.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), open(path, 'rb').read(), zipfile.ZIP_DEFLATED, 1 if quick else 9)
         out.writestr('engine/ready/made.txt', '%s %s, engine %s\n' % (NAME, version, digest.hexdigest()[:16]))
         with zipfile.ZipFile(python) as package:
             for entry in package.infolist():
-                out.writestr(zipfile.ZipInfo('tools/portable/python/' + entry.filename, entry.date_time), package.read(entry), zipfile.ZIP_DEFLATED, 9)
+                out.writestr(zipfile.ZipInfo('tools/portable/python/' + entry.filename, entry.date_time), package.read(entry), zipfile.ZIP_DEFLATED, 1 if quick else 9)
         count, whole, longest = len(out.infolist()), sum(e.file_size for e in out.infolist()), max((e.filename for e in out.infolist()), key=len)
     os.replace(target + '.part', target)
     print('%d files, %.0f MB unpacked, longest name %d letters' % (count, whole / 1e6, len(longest)))
-    print('%s: %.1f MB, SHA-256 %s%s' % (os.path.basename(target), os.path.getsize(target) / 1e6, hashlib.sha256(open(target, 'rb').read()).hexdigest(), '' if known else ' (NOT CHECKED)'))
+    print('%s: %.1f MB, SHA-256 %s%s' % (os.path.basename(target), os.path.getsize(target) / 1e6, hashlib.sha256(open(target, 'rb').read()).hexdigest(), ('' if known else ' (NOT CHECKED)') + (' (QUICK: only for a trial)' if quick else '')))
 
 
 if __name__ == '__main__':

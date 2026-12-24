@@ -42,7 +42,7 @@ constexpr u32 kDrawSettings = 0x006C0170u, kInputSettings = 0x006BBD40u;  // the
 constexpr int kSettingsPage = 1, kPage = 18, kEffectsPage = 19, kMainRow = 6;  // our pages; our line on the first page
 
 enum Kind { kMainDraw, kMainInput, kPageDraw, kPageInput };
-enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kResolution, kUpscale, kVSync, kWide, kHud, kButtons, kDefault, kDone, kRows };
+enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kDetail, kResolution, kUpscale, kVSync, kWide, kHud, kButtons, kDefault, kDone, kRows };
 // Both pages have more rows than fit, so they show kShown of them around the chosen one.
 constexpr int kPresetRow = 0, kFirstEffect = 1, kEffectsDefault = kFirstEffect + effects::kCount, kEffectsDone = kEffectsDefault + 1, kEffectsRows = kEffectsDone + 1, kShown = 9;
 constexpr u32 kEffectsRow = kRow + 4u, kEffectsTop = kRow + 8u, kOnOurs = kRow + 0xCu, kTop = kRow + 0x10u;  // kOnOurs: which of our rows of SETTINGS is the chosen one, from 1; 0 none
@@ -301,7 +301,7 @@ Picture finish(const Picture &word, Style style) {
 }
 
 // ---- the page's own archive, in the game's format
-constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIELD OF VIEW", "CAMERA HEIGHT", "SOLDIERS", "SQUAD SIZE", "RESOLUTION", "UPSCALING", "V SYNC", "WIDESCREEN", "HUD SIZE", "BUTTONS", "DEFAULT", "DONE", "GRAPHICS",
+constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIELD OF VIEW", "CAMERA HEIGHT", "SOLDIERS", "SQUAD SIZE", "TROOP DETAIL", "RESOLUTION", "UPSCALING", "V SYNC", "WIDESCREEN", "HUD SIZE", "BUTTONS", "DEFAULT", "DONE", "GRAPHICS",
                                         // the second page, in the order of effects::Effect
                                         "PRESET", "SHADOWS", "LIGHTING", "METAL", "SKIN AND HAIR", "SUN HEIGHT", "SOFT SHADE", "SUN SHAFTS", "CLOUD SHADOWS", "GLOW", "DEPTH OF FIELD", "MIST", "WET GROUND", "WEATHER",
                                         "MOTION BLUR", "COLORS", "BRIGHTNESS", "ANTI ALIASING", "SHARPNESS", "VIGNETTE", "FILM GRAIN", "LENS FRINGE",
@@ -516,6 +516,12 @@ bool change(int row, int step) {
         s.squad_size = 10 * next;
         break;
     }
+    case kDetail: {
+        const int next = move(s.soldier_detail, 3);
+        if (next == s.soldier_detail) return false;
+        s.soldier_detail = next;
+        break;
+    }
     case kResolution: {
         const int next = move(scale() - 1, 3) + 1;
         if (next == scale()) return false;
@@ -586,6 +592,8 @@ std::string text_of(int row) {
         if (!s.squad_size) return "Soldiers in each squad, as in the original game.";
         std::snprintf(b, sizeof b, "%d soldiers in each squad, from the next battle on.", s.squad_size);
         break;
+    case kDetail:
+        return s.soldier_detail ? "Soldiers far away are drawn simpler. Low is the fastest." : "Soldiers far away are drawn in full. Lower is faster.";
     case kResolution: {
         static const char *const kNames[] = {"480p, as on PlayStation 2", "720p", "1080p", "4K"};
         return std::string("Sharpness of the picture. Now ") + kNames[scale() - 1] + ".";
@@ -707,6 +715,8 @@ void explain(List &list, const std::string &text, const char *turn, int light_no
     list.poke(kTextHigh, high);
 }
 
+void draw_choices(List &list, const Choices &choices, int at, int y, int alpha);
+
 u32 draw_page(u32 s) {
     List list;
     const u32 archive = ld32(s);
@@ -741,6 +751,7 @@ u32 draw_page(u32 s) {
         case kCamera: slider(y, height_level(now.camera_height)); break;
         case kSoldiers: slider(y, on_screen_level(now.on_screen)); break;
         case kSquad: words(y, {{kNormal, 0x11C}, {kLarge, 0x18E}, {kHuge, 0x1F2}}, now.squad_size / 10); break;
+        case kDetail: draw_choices(list, {kUltra, kHigh, kMedium, kLow}, now.soldier_detail, y, f.all); break;
         case kResolution: slider(y, 4 * scale() - 1); break;
         case kWide:
             list.picture(archive, widescreen_wanted() ? 0x24 : 0x33, 0x12C, y - 2, f.all);

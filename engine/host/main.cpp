@@ -774,6 +774,12 @@ int main(int argc, char **argv) {
     ps2::host::reserve_crash_stack();
 #endif
     crash::install(after_crash);
+    // The setup calls this at its end, once for each resolution (PS2_SCALE): the graphics card's driver then has every shader when the game is first played.
+    if (argc == 2 && !std::strcmp(argv[1], "--prepare-shaders")) {
+        ps2::init_graphics();
+        std::fflush(nullptr);
+        std::_Exit(0);
+    }
 #ifndef _WIN32
     start_card_helper();
 #endif

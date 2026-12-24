@@ -76,6 +76,7 @@ section('Graphics\\Steady window light', graphics_code.window_light_section())
 section('Battle\\Skip castles', graphics_code.castle_section())
 section('Battle\\Scene of battle 129', graphics_code.scene_section())
 section('Display\\Camera', graphics_code.camera_section())
+section('Battle\\People behind walls', graphics_code.hidden_section())
 section('Battle\\Turn lock', graphics_code.turn_section())
 # routines reached only through a table: the translator has to be told
 entries = os.path.join(W, 'setup/entries.txt')

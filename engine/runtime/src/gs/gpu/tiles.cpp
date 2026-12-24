@@ -762,7 +762,7 @@ bool threaded() {
         std::fprintf(stderr, "[tiles] helper thread on by default on Linux; PS2_TILE_THREAD=0 turns it off\n");
         return 1;
 #else
-        return 0;  // off by default: the helper costs memory (hundreds of MB) and is not measured on this platform
+        return std::thread::hardware_concurrency() >= 6 ? 1 : 0;  // (it was off by default: the helper costs memory (hundreds of MB) and is not measured on this platform
 #endif
     }();
     return mode != 0 && g_configured && (mode == 2 || queue::active());

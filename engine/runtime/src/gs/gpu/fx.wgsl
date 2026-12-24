@@ -1146,3 +1146,31 @@ fn steady(@builtin(global_invocation_id) id: vec3<u32>) {
     let k = clamp(0.07 + length(by) * 0.004, 0.07, 0.2);
     textureStore(out16, p, vec4<f32>(mix(past, now, k), 1.0));
 }
+
+// --- for hidden.cpp: how near the scenery is, for two by two of the console's dots the farthest of them
+
+fn z_word(x: u32, y: u32) -> f32 {
+    let scale = u32(f(9u).x);
+    let format = u32(f(35u).w);
+    var table = 2048u;
+    var tall = 32u;
+    if (format == 0x32u || format == 0x3Au) {
+        table = select(12288u, 16384u, format == 0x3Au);
+        tall = 64u;
+    }
+    let at = u32(f(35u).z) * 256u + (x / 64u + (y / tall) * u32(f(35u).y)) * 8192u + tables[table + (y % tall) * 64u + (x & 63u)];
+    var z = vram[((at & 0x3FFFFFu) >> 2u) * scale * scale];
+    if (tall == 64u) {
+        z = (z >> ((at & 2u) * 8u)) & 0xFFFFu;
+    } else if (format == 0x31u) {
+        z = z & 0xFFFFFFu;
+    }
+    return f32(z);
+}
+
+@compute @workgroup_size(8, 8)
+fn walls(@builtin(global_invocation_id) id: vec3<u32>) {
+    let p = id.xy * 2u;
+    let z = min(min(z_word(p.x, p.y), z_word(p.x + 1u, p.y)), min(z_word(p.x, p.y + 1u), z_word(p.x + 1u, p.y + 1u)));
+    textureStore(out32, id.xy, vec4<f32>(z, 0.0, 0.0, 0.0));
+}

@@ -236,6 +236,19 @@ def camera_section():
     return place(CAMERA, assemble(CAMERA, code)) + place(CAMERA + 0x100, own) + [word(0x00163BD8, jal(CAMERA)), word(0x00163AB8, jal(CAMERA + 0x100))]
 
 
+HIDDEN, HIDDEN_TABLE = 0x06006400, 0x06006800
+
+
+def hidden_section():
+    """People behind walls (runtime/hidden.cpp). 239720 draws the people of a view one by one; at 239884 it leaves out the ones with flag 4 of +221. Now
+    also the ones with a 4 in our table, a byte for each character (a0 its number, s2 its record)."""
+    S2 = 18
+    or_ = lambda rd, rs, rt: rs << 21 | rt << 16 | rd << 11 | 0x25
+    andi = lambda rt, rs, imm: i_type(12, rs, rt, imm)
+    code = [addu(V1, V1, A0), lbu(V1, HIDDEN_TABLE & 0xFFFF, V1), lbu(V0, 0x221, S2), or_(V0, V0, V1), j(0x0023988C), andi(V0, V0, 4)]
+    return place(HIDDEN, code) + [word(0x00239884, j(HIDDEN)), word(0x00239888, lui(V1, HIDDEN_TABLE >> 16))]
+
+
 def turn_section():
     """TURN LOCK. How an attack turns is worked out each step at 14DBC0, for everybody: an ordinary one goes where the stick points until its wind-up
     is over (+11 of the move's 32 bytes) and is fixed from there on; some charges turn to an enemy within 250 first (+228, +22C); the hits that

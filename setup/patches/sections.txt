@@ -10,6 +10,7 @@ Graphics\Steady window light
 Battle\Skip castles
 Battle\Scene of battle 129
 Display\Camera
+Battle\People behind walls
 Battle\Turn lock
 Battle\224 people in a battle
 Battle\Characters on screen

@@ -2,16 +2,10 @@
 //
 // All of them gather the picture over several frames. For that the scene is drawn a little to the side each frame, by less than a dot
 // (up_shift), and every dot needs to know where it was in the frame before: for the scenery that follows from the camera, for people from
-// their own triangles, found again in the frame before (up_match). TAA then works at the size the game is drawn in (fx.wgsl, `steady`);
+// their own triangles, found again in the frame before (people.inl). TAA then works at the size the game is drawn in (fx.wgsl, `steady`);
 // FSR and DLSS make a picture of the window's size from it (swce_upscaler.dll, tools/upscaler), which up_present() lays under what the
 // game draws on top afterwards: the HUD.
 
-struct UpTri {  // one of the people's triangles, as the game sent it
-    float s[3], t[3];
-    std::uint32_t tex, z[3];
-    std::uint16_t x[3], y[3];
-};
-std::vector<UpTri> g_up_now, g_up_before;
 bool g_up_people = false;              // the people are being drawn, and wanted
 bool g_up_moving = false;              // the scene is drawn to the side
 // The game draws every picture in one place (home). As the next one begins it copies it to where the console shows it.
@@ -131,83 +125,6 @@ void up_next_side() {
     ofy -= g_up_side[1];
 }
 
-void up_person(const Vertex *v, std::uint64_t tex0) {
-    if (!v[0].z || !v[1].z || !v[2].z || g_up_now.size() > 400000) return;
-    UpTri t;
-    t.tex = static_cast<std::uint32_t>(tex0 & 0x3FFFu);
-    for (int i = 0; i < 3; ++i) {
-        const float q = v[i].q != 0 ? 1.0f / v[i].q : 1.0f;
-        t.s[i] = v[i].s * q, t.t[i] = v[i].t * q, t.z[i] = v[i].z;
-        t.x[i] = static_cast<std::uint16_t>(v[i].x), t.y[i] = static_cast<std::uint16_t>(v[i].y);
-    }
-    g_up_now.push_back(t);
-}
-
-// For each triangle of now the same one of the frame before. They come in the same order, person by person, so mostly the place in the
-// list tells; where people have come or gone, the nearest one with the same piece of the same picture sheet is taken. `out`: three words
-// a corner: x | y << 16, z, and x | y << 16 before.
-void up_match(const FxJob &f, std::vector<std::uint32_t> &out) {
-    out.clear();
-    const std::vector<UpTri> &now = g_up_now, &before = g_up_before;
-    if (now.empty() || before.empty()) return;
-    constexpr std::uint32_t kHeads = 1u << 15;
-    static std::vector<std::int32_t> head, next;
-    head.assign(kHeads, -1);
-    next.resize(before.size());
-    const auto place = [](const UpTri &t) {
-        std::uint32_t h = t.tex * 0x9E3779B1u;
-        for (int i = 0; i < 3; ++i) {
-            h = (h ^ static_cast<std::uint32_t>(static_cast<std::int32_t>(std::floor(t.s[i] * 128.0f + 0.37f)))) * 0x85EBCA77u;
-            h = (h ^ static_cast<std::uint32_t>(static_cast<std::int32_t>(std::floor(t.t[i] * 128.0f + 0.37f)))) * 0xC2B2AE3Du;
-        }
-        return (h ^ h >> 15) & (kHeads - 1);
-    };
-    for (std::size_t j = before.size(); j-- > 0;) {
-        const std::uint32_t h = place(before[j]);
-        next[j] = head[h], head[h] = static_cast<std::int32_t>(j);
-    }
-    const auto same = [](const UpTri &a, const UpTri &b) {
-        if (a.tex != b.tex) return false;
-        for (int i = 0; i < 3; ++i)
-            if (!(std::fabs(a.s[i] - b.s[i]) < 0.0025f) || !(std::fabs(a.t[i] - b.t[i]) < 0.0025f)) return false;
-        return true;
-    };
-    const float A = f.v[10][0], B = f.v[10][1];
-    out.reserve(now.size() * 9);
-    std::ptrdiff_t shift = 0;
-    bool have = false;
-    float allowed = 3.0f;
-    for (std::size_t i = 0; i < now.size(); ++i) {
-        const UpTri &t = now[i];
-        // where the first corner would have been if only the camera had moved
-        const float x = t.x[0] / 16.0f, y = t.y[0] / 16.0f, w = B / (static_cast<float>(t.z[0]) + 0.5f - A);
-        float at[3], was[4];
-        for (int k = 0; k < 3; ++k) at[k] = f.v[11][k] + w * (x * f.v[0][k] + y * f.v[1][k] + A * f.v[2][k] + f.v[3][k]);
-        for (int k = 0; k < 4; ++k) was[k] = at[0] * f.v[4][k] + at[1] * f.v[5][k] + at[2] * f.v[6][k] + f.v[7][k];
-        if (!(was[3] > 1e-3f)) continue;
-        const float cx = was[0] / was[3], cy = was[1] / was[3];
-        const auto off = [&](const UpTri &b) { return std::max(std::fabs(b.x[0] / 16.0f - cx), std::fabs(b.y[0] / 16.0f - cy) * 2.0f); };
-        std::ptrdiff_t j = static_cast<std::ptrdiff_t>(i) + shift;
-        bool found = have && (i & 63u) && j >= 0 && j < static_cast<std::ptrdiff_t>(before.size()) && same(t, before[static_cast<std::size_t>(j)]) && off(before[static_cast<std::size_t>(j)]) <= allowed;
-        if (!found) {
-            float least = 40.0f;
-            for (std::int32_t k = head[place(t)]; k >= 0; k = next[static_cast<std::size_t>(k)]) {
-                const UpTri &b = before[static_cast<std::size_t>(k)];
-                const float d = off(b);
-                if (d < least && same(t, b)) least = d, j = k, found = true;
-            }
-            if (found) shift = j - static_cast<std::ptrdiff_t>(i), have = true, allowed = std::max(3.0f, least * 1.5f + 1.0f);
-        }
-        if (!found) continue;
-        const UpTri &b = before[static_cast<std::size_t>(j)];
-        for (int k = 0; k < 3; ++k) {
-            out.push_back(t.x[k] | static_cast<std::uint32_t>(t.y[k]) << 16);
-            out.push_back(t.z[k]);
-            out.push_back(b.x[k] | static_cast<std::uint32_t>(b.y[k]) << 16);
-        }
-    }
-}
-
 // The size of the picture on the window (PS2_UPSCALE_SIZE=3840x2160 for a run without one).
 void up_size(std::uint32_t &w, std::uint32_t &h) {
     const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
@@ -237,13 +154,6 @@ void up_scene(FxJob &f, const std::uint32_t *row, bool other_view, bool whole) {
         f.fresh = !lately || !f.moved_on;
         f.v[45][0] = f.shift[0], f.v[45][1] = f.shift[1], f.v[45][2] = f.fresh ? 1.0f : 0.0f;
         f.v[46][0] = kNear * f.v[10][2];
-        if (f.fresh) g_up_before.clear();
-        up_match(f, f.moves);
-        static const bool log = !os::env("PS2_FX_LOG").empty();
-        static std::uint32_t logged = 0;
-        if (log && logged++ % 120 == 0)
-            std::fprintf(stderr, "[upscaler] kind %d, home %X, shown at %X, to the side %.2f %.2f, %zu people's triangles, %zu found again%s\n", f.up, row[1], g_up_shown.fbp, f.shift[0], f.shift[1],
-                         g_up_now.size(), f.moves.size() / 9, f.fresh ? ", a new scene" : "");
         g_up_home = row[1], g_up_fbw = row[2];
         g_up_serial = frame_count();
         g_up_moving = true;
@@ -253,8 +163,23 @@ void up_scene(FxJob &f, const std::uint32_t *row, bool other_view, bool whole) {
         g_up_home = ~0u;
     }
     g_up_done = true;
-    std::swap(g_up_now, g_up_before);
-    g_up_now.clear();
+    f.people = std::make_shared<PeopleWork>();
+    PeopleWork &p = *f.people;
+    std::memcpy(p.to_world, f.v[0], sizeof p.to_world);
+    std::memcpy(p.was, f.v[4], sizeof p.was);
+    std::copy_n(f.v[11], 3, p.eye);
+    p.A = f.v[10][0], p.B = f.v[10][1];
+    p.caster_z = g_people_caster_z;
+    p.moves_wanted = f.up && !f.fresh;
+    people_done(p, f.up != 0);
+    p.start();
+    static const bool log = !os::env("PS2_FX_LOG").empty();
+    static std::uint32_t logged = 0;
+    if (f.up && log && logged++ % 120 == 0) {
+        p.pieces.wait();
+        std::fprintf(stderr, "[upscaler] kind %d, home %X, shown at %X, to the side %.2f %.2f, %zu people's triangles, %zu found again%s\n", f.up, row[1], g_up_shown.fbp, f.shift[0], f.shift[1],
+                     p.now->count, p.moves() / 9, f.fresh ? ", a new scene" : "");
+    }
 }
 
 // ---- the work on the chip

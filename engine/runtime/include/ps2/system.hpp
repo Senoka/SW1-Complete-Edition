@@ -211,6 +211,7 @@ struct GraphicsSettings {
     int upscaling = 0;           // 1: FSR, 2: DLSS (effects.hpp)
     int v_sync = 1;              // 0: pictures do not wait for the screen
     int buttons = 0;             // which controller's the game shows: 0 the one in use, 1 PlayStation, 2 Xbox (buttons.cpp)
+    int soldier_detail = 0;      // 0: everybody in full; to 3: simpler far away (lighter.hpp)
 };
 bool has_graphics_settings();
 // The game's own speed over the last second, in percent of 60 steps a second; -1 outside a battle or while it is paused. Any thread.

@@ -46,6 +46,7 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **One game:** the first game is loaded into Xtreme Legends by itself at the start: every character, story and stage from one menu. It starts right at the
   title menu.
 - **Bigger battles:** up to 224 soldiers on screen, squads of 10 or 20.
+- **TROOP DETAIL:** soldiers far away can be drawn simpler, for slower PCs. Starts at Ultra, the original look.
 - **Picture:** true 16:9, up to 4K, more view distance, a wider field of view, a higher camera, three HUD sizes.
 - **UPSCALING:** NVIDIA DLSS 4.5 (GeForce RTX cards) or AMD FSR (any card with Direct3D 12) draw battles as fine as your screen, without jagged edges, whatever
   RESOLUTION says. The gauges and texts stay as they are.
@@ -72,7 +73,7 @@ A game controller works at once. On the keyboard: **W A S D** moves, the mouse b
 - **The game does not start:** update the driver of your graphics card.
 - **Windows blocks it and offers no *Run anyway*:** that is Smart App Control of Windows 11, which refuses every program without a paid
   signature, so also the one your PC has just made.
-- **It is slow on an older PC:** lower *Soldiers*, *Resolution* and the effects on the GRAPHICS pages.
+- **It is slow on an older PC:** lower *Troop Detail*, *Soldiers*, *Resolution* and the effects on the GRAPHICS pages.
 
 Still wrong? [Tell us here](../../issues/new/choose); the form asks for what is needed. This is young software that has been played on few
 PCs so far, so "everything works" is worth a report too, above all with AMD or Intel graphics. It has not been tried on Linux.

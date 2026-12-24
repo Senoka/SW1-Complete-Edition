@@ -1843,6 +1843,7 @@ void save_game_menu_settings() {
     save("upscaling", had.upscaling, now.upscaling, g_keys.upscaling);
     save("v_sync", had.v_sync, now.v_sync, g_keys.v_sync);
     save("buttons", had.buttons, now.buttons, g_keys.buttons);
+    save("soldier_detail", had.soldier_detail, now.soldier_detail, g_keys.soldier_detail);
     if (const bool on = ps2::widescreen_wanted(); on != wide) {
         wide = on;
         if (g_keys.widescreen != (on ? 1 : 0)) {  // else F1 has saved it
@@ -2257,6 +2258,7 @@ bool open_window(bool fullscreen) {
         if (g_keys.upscaling > 0) s.upscaling = g_keys.upscaling;
         if (g_keys.v_sync == 0) s.v_sync = 0;
         if (g_keys.buttons > 0) s.buttons = g_keys.buttons;
+        if (g_keys.soldier_detail > 0) s.soldier_detail = g_keys.soldier_detail;
         ps2::set_graphics_settings(s);
         ps2::effects::set(g_keys.effects);
     }
@@ -2476,7 +2478,9 @@ int run_window(const std::function<int()> &emulate) {
     // (while_window_answers). The live resolution switch, the same kind of work, gets the same through while_busy (system.hpp). wgpu's
     // device, queue and pipelines may be made on any thread; the surface is made and set up below (attach_gpu), on this thread as before.
     // Only on Windows: the other systems keep their path as it was.
+    SDL_SetWindowTitle(g_window, ((g_game_title.empty() ? std::string("Samurai Warriors") : g_game_title) + "   |   preparing shaders").c_str());
     while_window_answers([] { ps2::init_graphics(); });
+    refresh_title();
     ps2::g_options.while_busy = while_window_answers;
 #else
     ps2::init_graphics();
