@@ -1,0 +1,18 @@
+Samurai Warriors Complete Edition
+=================================
+
+1. Unpack the whole zip file into a folder of its own (right-click it, "Extract All").
+2. Start "Samurai Warriors Complete Edition".
+   If Windows asks because the file is from the internet: "More info", then "Run anyway".
+3. Drop your two disc images (.iso or .chd) onto the window, or the folder they are in.
+4. Press "Set up the game". Your PC makes the game from your discs. This is needed only once.
+5. Press "Play".
+
+You need your own copies of both games, USA versions: Samurai Warriors (SLUS-20878) and Samurai Warriors: Xtreme Legends (SLUS-21080).
+No part of the games is in this download.
+
+You have an earlier version? Close the game, unpack this zip over the old folder, start the program and press "Update the game".
+Your saves and settings stay.
+
+Nothing else has to be downloaded or installed, and the setup does not use the internet. To remove everything, delete the folder.
+Your saves are in recompdata\saves.

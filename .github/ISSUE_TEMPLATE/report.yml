@@ -1,0 +1,51 @@
+name: Tell us how it went
+description: Something does not work, looks or sounds wrong, or everything is fine on your PC. All of it helps.
+body:
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where is it?
+      options:
+        - (please choose)
+        - The program does not open
+        - It does not take my discs
+        - The setup stops
+        - The game does not start
+        - In the game, the picture
+        - In the game, the sound
+        - In the game, it is slow
+        - In the game, something behaves wrong
+        - Everything works on my PC
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: In your own words. For something in the game, also which battle or menu, which character, and what you changed in the options. A screenshot helps (drop it in here).
+    validations:
+      required: true
+  - type: input
+    id: pc
+    attributes:
+      label: Your PC
+      description: Windows version, processor and graphics card
+      placeholder: Windows 11, Ryzen 5 5600, Radeon RX 6600
+    validations:
+      required: true
+  - type: dropdown
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Drop the file in here. You find it in the folder you unpacked the game to:
+        **The setup:** `recompdata\logs\setup.log`. It can show your Windows user name; replace that if you do not want it seen.
+        **The game:** the newest log in `recompdata\saves\logs` ("Saves folder" in the program opens the folder above it).
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: No game files
+      options:
+        - label: I have attached no disc images, no save states and nothing else taken from the games. They cannot be shared here.
+          required: true

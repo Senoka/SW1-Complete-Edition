@@ -1,0 +1,16 @@
+Merged ISO\Automatic import at startup
+Merged ISO\Fast import
+Graphics\Vertical-line fix
+Graphics\No interlacing
+Display\Switchable wide picture
+Display\Natural-scale HUD
+Display\Graphics menu
+Start\Straight to the title menu
+Graphics\Steady window light
+Battle\Skip castles
+Battle\Scene of battle 129
+Display\Camera
+Battle\Turn lock
+Battle\224 people in a battle
+Battle\Characters on screen
+Battle\Squad size

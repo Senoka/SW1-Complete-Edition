@@ -1,0 +1,201 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Samurai Warriors Complete Edition" Width="1120" Height="660" WindowStyle="None" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Background="#0D0D1B" Foreground="#F6ECDD" FontFamily="Segoe UI" FontSize="14.5" UseLayoutRounding="True" SnapsToDevicePixels="True" AllowDrop="True" TextOptions.TextFormattingMode="Ideal">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Paper" Color="#F6ECDD"/>
+    <SolidColorBrush x:Key="Quiet" Color="#C3B4C2"/>
+    <SolidColorBrush x:Key="Gold" Color="#E6BC78"/>
+    <SolidColorBrush x:Key="Good" Color="#A7D3A0"/>
+    <SolidColorBrush x:Key="Bad" Color="#FF8F85"/>
+    <FontFamily x:Key="Serif">Georgia</FontFamily>
+    <FontFamily x:Key="Signs">Segoe MDL2 Assets</FontFamily>
+
+    <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+      <Rectangle Margin="-4" Stroke="#F6ECDD" StrokeThickness="1.5" RadiusX="9" RadiusY="9"/></ControlTemplate></Setter.Value></Setter></Style>
+
+    <Style x:Key="Main" TargetType="Button">
+      <Setter Property="Foreground" Value="#FFF7EC"/><Setter Property="FontFamily" Value="{StaticResource Serif}"/><Setter Property="FontSize" Value="22"/>
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/><Setter Property="Height" Value="62"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid>
+          <Border x:Name="Glow" CornerRadius="7" Background="#E0454C" Opacity="0"><Border.Effect><BlurEffect Radius="34"/></Border.Effect></Border>
+          <Border x:Name="Body" CornerRadius="7" BorderThickness="1" BorderBrush="#88FFC9A8">
+            <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#CF333D" Offset="0"/><GradientStop Color="#96202C" Offset="1"/></LinearGradientBrush></Border.Background>
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="34,0"/>
+          </Border>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" To="0.8" Duration="0:0:0.18"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+            <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+          </Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Body" Property="Opacity" Value="0.82"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value="0.38"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Second" TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource Paper}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="Body" CornerRadius="7" BorderThickness="1" BorderBrush="#66E6BC78" Background="#5520182E"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20,10"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Body" Property="Background" Value="#AA4A2740"/><Setter TargetName="Body" Property="BorderBrush" Value="#E6BC78"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Link" TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource Paper}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,28,0"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border Background="#01000000" Padding="0,6"><TextBlock x:Name="T" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="T" Property="Foreground" Value="#E6BC78"/><Setter TargetName="T" Property="TextDecorations" Value="Underline"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Corner" TargetType="Button">
+      <Setter Property="Foreground" Value="#E9DDE4"/><Setter Property="Width" Value="46"/><Setter Property="Height" Value="36"/><Setter Property="FontFamily" Value="{StaticResource Signs}"/><Setter Property="FontSize" Value="10"/><Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="B" Background="#33000000"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#CCB0303C"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Switch" TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{StaticResource Paper}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+        <StackPanel Orientation="Horizontal" Background="#01000000">
+          <Grid Width="40" Height="22"><Border x:Name="Track" CornerRadius="11" Background="#7720182E" BorderBrush="#99C3B4C2" BorderThickness="1"/>
+            <Ellipse x:Name="Knob" Width="14" Height="14" Fill="#C3B4C2" HorizontalAlignment="Left" Margin="4,0,0,0"/></Grid>
+          <ContentPresenter Margin="11,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+        <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True">
+          <Setter TargetName="Track" Property="Background" Value="#B52B36"/><Setter TargetName="Track" Property="BorderBrush" Value="#E6BC78"/>
+          <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="Knob" Property="Margin" Value="0,0,4,0"/><Setter TargetName="Knob" Property="Fill" Value="#FFF7EC"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="Card" TargetType="Border">
+      <Setter Property="CornerRadius" Value="12"/><Setter Property="Background" Value="#B8161226"/><Setter Property="BorderBrush" Value="#55C3B4C2"/><Setter Property="BorderThickness" Value="1.5"/><Setter Property="Padding" Value="22,18"/>
+    </Style>
+  </Window.Resources>
+
+  <Grid>
+    <Image x:Name="Scene" Stretch="UniformToFill"/>
+    <Rectangle IsHitTestVisible="False"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+      <GradientStop Color="#A60B0B18" Offset="0"/><GradientStop Color="#660B0B18" Offset="0.38"/><GradientStop Color="#000B0B18" Offset="0.62"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+    <Rectangle IsHitTestVisible="False" Height="150" VerticalAlignment="Bottom"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+      <GradientStop Color="#000B0B18" Offset="0"/><GradientStop Color="#D00B0B18" Offset="0.55"/><GradientStop Color="#F00B0B18" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+    <Canvas x:Name="Petals" IsHitTestVisible="False" ClipToBounds="True"/>
+    <Rectangle x:Name="Shade" Fill="#D90D0C1B" Opacity="0" IsHitTestVisible="False"/>
+
+    <!-- ready to play -->
+    <Grid x:Name="Home" Margin="64,56,64,34" Visibility="Collapsed">
+      <StackPanel VerticalAlignment="Top" HorizontalAlignment="Left" Width="560">
+        <Image x:Name="Seal" Width="66" Height="66" HorizontalAlignment="Left"/>
+        <TextBlock Text="Samurai Warriors" FontFamily="{StaticResource Serif}" FontSize="55" Margin="-3,20,0,0"/>
+        <StackPanel Orientation="Horizontal" Margin="1,3,0,0">
+          <TextBlock Text="C O M P L E T E   E D I T I O N" Foreground="{StaticResource Gold}" FontWeight="SemiBold" FontSize="14"/>
+          <Rectangle Height="1" Width="150" Margin="18,2,0,0"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#E6BC78" Offset="0"/><GradientStop Color="#00E6BC78" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+        </StackPanel>
+        <TextBlock Text="Samurai Warriors and Xtreme Legends as one game." Margin="0,20,0,0" FontSize="16.5"/>
+        <StackPanel Orientation="Horizontal" Margin="0,34,0,0">
+          <Button x:Name="Play" Style="{StaticResource Main}" Content="Play" Width="230"/>
+          <CheckBox x:Name="Full" Style="{StaticResource Switch}" Content="Full screen" Margin="28,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+        <TextBlock x:Name="HomeNote" Margin="0,18,0,0" TextWrapping="Wrap" Foreground="{StaticResource Gold}" Width="470" HorizontalAlignment="Left"/>
+      </StackPanel>
+      <StackPanel VerticalAlignment="Bottom">
+        <StackPanel Orientation="Horizontal">
+          <Button x:Name="ToDiscs" Style="{StaticResource Link}" Content="Discs and setup"/>
+          <Button x:Name="ToSaves" Style="{StaticResource Link}" Content="Saves folder"/>
+          <Button x:Name="Shortcut" Style="{StaticResource Link}" Content="Desktop shortcut"/>
+          <Button x:Name="ToWeb" Style="{StaticResource Link}" Content="Help and reports"/>
+        </StackPanel>
+        <TextBlock x:Name="Small" Foreground="{StaticResource Quiet}" FontSize="12" Margin="0,7,0,0"/>
+      </StackPanel>
+    </Grid>
+
+    <!-- the two discs -->
+    <Grid x:Name="Setup" Margin="64,48,64,36" Visibility="Collapsed">
+      <StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <Image x:Name="Seal2" Width="46" Height="46"/>
+          <StackPanel Margin="18,0,0,0">
+            <TextBlock x:Name="SetupHead" Text="Bring your two discs" FontFamily="{StaticResource Serif}" FontSize="32"/>
+            <TextBlock Text="Drop the disc images (.iso or .chd) anywhere in this window, or the folder they are in." Foreground="{StaticResource Quiet}" Margin="1,3,0,0"/>
+          </StackPanel>
+        </StackPanel>
+        <Grid Margin="0,28,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="22"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <Border x:Name="CardSW1" Style="{StaticResource Card}">
+            <Grid Height="104"><Grid.ColumnDefinitions><ColumnDefinition Width="92"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Canvas x:Name="PlateSW1" Width="76" Height="76" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="Samurai Warriors" FontFamily="{StaticResource Serif}" FontSize="19"/>
+                <TextBlock Text="USA, SLUS-20878" Foreground="{StaticResource Quiet}" FontSize="12.5" Margin="0,2,0,9"/>
+                <StackPanel Orientation="Horizontal"><TextBlock x:Name="MarkSW1" FontFamily="{StaticResource Signs}" FontSize="13" VerticalAlignment="Center" Margin="0,1,9,0"/>
+                  <TextBlock x:Name="DiscSW1" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="300"/></StackPanel>
+              </StackPanel></Grid></Border>
+          <Border x:Name="CardXL" Grid.Column="2" Style="{StaticResource Card}">
+            <Grid Height="104"><Grid.ColumnDefinitions><ColumnDefinition Width="92"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Canvas x:Name="PlateXL" Width="76" Height="76" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="Xtreme Legends" FontFamily="{StaticResource Serif}" FontSize="19"/>
+                <TextBlock Text="USA, SLUS-21080" Foreground="{StaticResource Quiet}" FontSize="12.5" Margin="0,2,0,9"/>
+                <StackPanel Orientation="Horizontal"><TextBlock x:Name="MarkXL" FontFamily="{StaticResource Signs}" FontSize="13" VerticalAlignment="Center" Margin="0,1,9,0"/>
+                  <TextBlock x:Name="DiscXL" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="300"/></StackPanel>
+              </StackPanel></Grid></Border>
+        </Grid>
+        <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+          <Button x:Name="PickFiles" Style="{StaticResource Second}" Content="Choose files"/>
+          <Button x:Name="PickFolder" Style="{StaticResource Second}" Content="Look in a folder" Margin="12,0,0,0"/>
+        </StackPanel>
+        <TextBlock x:Name="SetupNote" Margin="1,18,0,0" TextWrapping="Wrap" Foreground="{StaticResource Bad}" MinHeight="42" MaxHeight="64"/>
+      </StackPanel>
+      <Grid VerticalAlignment="Bottom">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Button x:Name="Install" Style="{StaticResource Main}" Content="Set up the game" MinWidth="250"/>
+        <TextBlock x:Name="SetupCost" Grid.Column="1" Margin="28,0,28,0" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource Quiet}"/>
+        <Button x:Name="SetupBack" Grid.Column="2" Style="{StaticResource Second}" Content="Back" VerticalAlignment="Center"/>
+      </Grid>
+    </Grid>
+
+    <!-- being made -->
+    <Grid x:Name="Work" Margin="64,48,64,36" Visibility="Collapsed">
+      <StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <Image x:Name="Seal3" Width="46" Height="46"/>
+          <StackPanel Margin="18,0,0,0">
+            <TextBlock x:Name="WorkHead" FontFamily="{StaticResource Serif}" FontSize="32"/>
+            <TextBlock x:Name="WorkText" Foreground="{StaticResource Quiet}" Margin="1,3,0,0" TextWrapping="Wrap" MaxWidth="860" HorizontalAlignment="Left"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel x:Name="Steps" Orientation="Horizontal" Margin="2,40,0,0"/>
+        <Grid Margin="0,34,0,0">
+          <TextBlock x:Name="Percent" FontFamily="{StaticResource Serif}" FontSize="62" Text="0%"/>
+          <TextBlock x:Name="WorkTime" HorizontalAlignment="Right" VerticalAlignment="Bottom" Foreground="{StaticResource Quiet}" Margin="0,0,0,14"/>
+        </Grid>
+        <Border Height="12" CornerRadius="6" Background="#66000010" BorderBrush="#44C3B4C2" BorderThickness="1" Margin="0,8,0,0">
+          <Border x:Name="Bar" HorizontalAlignment="Left" Width="0" CornerRadius="5">
+            <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#A3222E" Offset="0"/><GradientStop Color="#E6BC78" Offset="1"/></LinearGradientBrush></Border.Background></Border></Border>
+        <TextBlock x:Name="WorkDetail" Margin="1,14,0,0" TextWrapping="Wrap"/>
+        <TextBlock x:Name="Tip" Margin="1,40,0,0" TextWrapping="Wrap" Foreground="{StaticResource Gold}" FontFamily="{StaticResource Serif}" FontStyle="Italic" FontSize="16"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+        <Button x:Name="Retry" Style="{StaticResource Main}" Content="Try again" Margin="0,0,14,0" Visibility="Collapsed"/>
+        <Button x:Name="Stop" Style="{StaticResource Second}" Content="Stop"/>
+        <Button x:Name="OpenLog" Style="{StaticResource Second}" Content="Open the log" Margin="12,0,0,0" Visibility="Collapsed"/>
+      </StackPanel>
+    </Grid>
+
+    <Border x:Name="DropMark" Margin="14" CornerRadius="14" BorderBrush="#E6BC78" BorderThickness="2.5" Background="#660D0C1B" Visibility="Collapsed" IsHitTestVisible="False">
+      <TextBlock Text="Drop it here" FontFamily="{StaticResource Serif}" FontSize="34" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+      <Button x:Name="Minimize" Style="{StaticResource Corner}" Content="&#xE921;" ToolTip="Minimize"/>
+      <Button x:Name="Close" Style="{StaticResource Corner}" Content="&#xE8BB;" ToolTip="Close"/>
+    </StackPanel>
+    <Border BorderBrush="#33C3B4C2" BorderThickness="1" IsHitTestVisible="False"/>
+  </Grid>
+</Window>

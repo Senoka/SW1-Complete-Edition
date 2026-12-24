@@ -1,0 +1,18 @@
+# What is made on your PC from your discs. None of it may be shared.
+/recompdata/
+*.iso
+*.chd
+*.elf
+*.exe
+*.dll
+*.ps2
+*.state
+*.log
+*.zip
+/engine/build/
+/engine/games/
+/engine/generated/
+/engine/third_party/
+/engine/ready/
+/tools/
+__pycache__/

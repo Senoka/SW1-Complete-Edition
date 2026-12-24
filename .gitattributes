@@ -1,0 +1,7 @@
+# The scripts run in bash and need plain line ends, also when Git for Windows would change them; Windows' own need its kind.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.ico binary
+*.png binary
+*.jpg binary
+*.profdata binary
