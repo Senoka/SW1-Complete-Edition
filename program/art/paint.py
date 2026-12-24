@@ -291,7 +291,62 @@ def petal(size=64):
     return im.resize((size, size), Image.LANCZOS)
 
 
+def letters(d, x, y, text, size, colour, space=0.0, middle=False, font='georgia.ttf'):
+    f = ImageFont.truetype(os.path.join(os.environ.get('WINDIR', ''), 'Fonts', font), size)
+    wide = sum(d.textlength(c, font=f) + size * space for c in text) - size * space
+    x -= wide / 2 if middle else 0
+    for c in text:
+        d.text((x, y), c, font=f, fill=colour)
+        x += d.textlength(c, font=f) + size * space
+    return wide
+
+
+def title(im, x, y, size, middle=False):
+    """The name, with its shadow."""
+    top = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(top)
+    letters(d, x, y, 'Samurai Warriors', size, PAPER, 0, middle)
+    letters(d, x + (0 if middle else size * 0.05), y + size * 1.28, 'COMPLETE EDITION', int(size * 0.30), GOLD, 0.30, middle, 'seguisb.ttf')
+    dark = Image.new('RGBA', im.size, (8, 6, 18, 0))
+    dark.putalpha(top.getchannel('A').filter(ImageFilter.GaussianBlur(size * 0.10)).point(lambda v: min(255, int(v * 1.7))))
+    im.alpha_composite(dark)
+    im.alpha_composite(top)
+
+
+def shade(im, left=0, bottom=0):
+    a = np.zeros((im.height, im.width), np.float32)
+    a = np.maximum(a, left * np.clip(1 - np.linspace(0, 1, im.width) / 0.62, 0, 1)[None])
+    a = np.maximum(a, bottom * np.clip((np.linspace(0, 1, im.height) - 0.55) / 0.35, 0, 1)[:, None])
+    dark = Image.new('RGBA', im.size, (11, 11, 24, 0))
+    dark.putalpha(Image.fromarray((a * 255).astype(np.uint8)))
+    im.alpha_composite(dark)
+
+
+def store(folder):
+    """The pictures of the page on recomplauncher.com."""
+    os.makedirs(folder, exist_ok=True)
+    save = lambda im, name, **more: im.convert('RGB' if name.endswith('jpg') else im.mode).save(os.path.join(folder, name), optimize=True, **more)
+    save(scene(1920, 620, castle_x=0.72, moon=(0.715, 0.40, 0.33), size=0.027).resize((3840, 1240), Image.LANCZOS), 'backdrop 3840x1240.jpg', quality=90)
+    im = scene(1200, 1800, castle_x=0.5, moon=(0.5, 0.40, 0.235), size=0.108).convert('RGBA')
+    shade(im, bottom=0.92)
+    title(im, 600, 1440, 128, True)
+    save(im.convert('RGB').resize((600, 900), Image.LANCZOS), 'cover 600x900.png')
+    im = scene(1840, 860, castle_x=0.77, moon=(0.755, 0.37, 0.28), size=0.041).convert('RGBA')
+    shade(im, left=0.75)
+    stamp = seal(150)
+    im.alpha_composite(stamp, (100, 200))
+    title(im, 96, 385, 132)
+    save(im.convert('RGB').resize((920, 430), Image.LANCZOS), 'grid 920x430.png')
+    save(seal(512), 'icon 512x512.png')
+    im = Image.new('RGBA', (1500, 420), (0, 0, 0, 0))
+    im.alpha_composite(seal(300), (20, 50))
+    title(im, 370, 70, 132)
+    save(im.crop(im.getbbox()), 'logo.png')
+
+
 def main():
+    if len(sys.argv) > 1:
+        return store(sys.argv[1])
     scene(2240, 1320).save(os.path.join(HERE, 'scene.jpg'), quality=88, optimize=True)
     seal(256).save(os.path.join(HERE, 'seal.png'), optimize=True)
     petal().save(os.path.join(HERE, 'petal.png'), optimize=True)
