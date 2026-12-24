@@ -40,7 +40,7 @@ struct Config {
     int sharp_2d = -1;         // how upscaled 2D art is filtered (0 soft, 1 sharp, 2 sharpest) at the next start, -1 when the file has no line
     std::string pace;          // the picture pace ('30', '60', 'off', ...; ps2/pace.hpp) used at the next start, "" when the file has no 'pace' line
     // the Graphics page: -1 when the file has no such line (squad_size: 0 is the game's own)
-    int view_distance = -1, soldier_distance = -1, on_screen = -1, squad_size = -1, skip_castles = -1, field_of_view = -1, camera_height = -1, turn_lock = -1, center_camera = -1;
+    int view_distance = -1, soldier_distance = -1, on_screen = -1, squad_size = -1, skip_castles = -1, field_of_view = -1, camera_height = -1, turn_lock = -1, center_camera = -1, upscaling = -1, v_sync = -1, buttons = -1;
     ps2::effects::Values effects{};  // the second Graphics page (ps2/effects.hpp, kRows)
     int hud_size = 0;          // the battle display's size in 16:9 (100, 75 or 50 percent), 0 when the file has no 'hud_size' line
     int widescreen = -1;       // the quick menu's widescreen switch: 1 on (16:9), 0 off (4:3), -1 when the file has no 'widescreen' line

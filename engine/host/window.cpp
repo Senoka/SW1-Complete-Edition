@@ -1818,6 +1818,10 @@ void save_game_menu_settings() {
         }, "graphics setting");
         g_keys.effects = effects = chosen;
     }
+    {   // for BUTTONS = AUTO; a controller without a name of its own mostly has the letters of an Xbox one
+        const SDL_GameControllerType kind = g_pads[0] ? SDL_GameControllerGetType(g_pads[0]) : SDL_CONTROLLER_TYPE_UNKNOWN;
+        ps2::effects::set_xbox_pad(g_pads[0] && (kind == SDL_CONTROLLER_TYPE_XBOX360 || kind == SDL_CONTROLLER_TYPE_XBOXONE || kind == SDL_CONTROLLER_TYPE_UNKNOWN));
+    }
     static bool wide = ps2::widescreen_wanted();
     static int hud = ps2::hud_size();
     const ps2::GraphicsSettings now = ps2::graphics_settings();
@@ -1836,6 +1840,9 @@ void save_game_menu_settings() {
     save("camera_height", had.camera_height, now.camera_height, g_keys.camera_height);
     save("turn_lock", had.turn_lock, now.turn_lock, g_keys.turn_lock);
     save("center_camera", had.center_camera, now.center_camera, g_keys.center_camera);
+    save("upscaling", had.upscaling, now.upscaling, g_keys.upscaling);
+    save("v_sync", had.v_sync, now.v_sync, g_keys.v_sync);
+    save("buttons", had.buttons, now.buttons, g_keys.buttons);
     if (const bool on = ps2::widescreen_wanted(); on != wide) {
         wide = on;
         if (g_keys.widescreen != (on ? 1 : 0)) {  // else F1 has saved it
@@ -2207,6 +2214,7 @@ bool open_window(bool fullscreen) {
     g_beep_on = no_beep.empty() || no_beep == "0";
     g_pad_log = !pad_log.empty() && pad_log != "0";
     if (!script.empty()) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
         std::fprintf(stderr, "SDL: %s\n", SDL_GetError());
         return false;
@@ -2246,6 +2254,9 @@ bool open_window(bool fullscreen) {
         if (g_keys.camera_height > 0) s.camera_height = g_keys.camera_height;
         if (g_keys.turn_lock == 0) s.turn_lock = 0;
         if (g_keys.center_camera > 0) s.center_camera = 1;
+        if (g_keys.upscaling > 0) s.upscaling = g_keys.upscaling;
+        if (g_keys.v_sync == 0) s.v_sync = 0;
+        if (g_keys.buttons > 0) s.buttons = g_keys.buttons;
         ps2::set_graphics_settings(s);
         ps2::effects::set(g_keys.effects);
     }
@@ -2281,7 +2292,11 @@ bool open_window(bool fullscreen) {
         SDL_SetHint("SDL_WINDOW_NO_ACTIVATION_WHEN_SHOWN", "1");
         flags |= SDL_WINDOW_HIDDEN;
     }
-    g_window = SDL_CreateWindow(initial_title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, ps2::g_options.widescreen ? 1280 : 960, 720, flags);
+    float larger = 1.0f, dots = 0.0f;  // the window is as large to the eye as before
+#ifdef _WIN32
+    if (SDL_GetDisplayDPI(0, &dots, nullptr, nullptr) == 0 && dots > 96.0f) larger = std::min(dots / 96.0f, 3.0f);
+#endif
+    g_window = SDL_CreateWindow(initial_title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, static_cast<int>((ps2::g_options.widescreen ? 1280 : 960) * larger), static_cast<int>(720 * larger), flags);
     if (!g_window) {
         std::fprintf(stderr, "SDL: %s\n", SDL_GetError());
         return false;

@@ -50,6 +50,9 @@ bool from_environment() {
     return true;
 }
 const bool g_fixed = from_environment();
+const bool g_upscaling_fixed = std::getenv("PS2_UPSCALE") != nullptr;  // PS2_UPSCALE=1 (FSR), 2 (DLSS): as PS2_FX
+std::atomic<int> g_upscaling{g_upscaling_fixed ? std::atoi(std::getenv("PS2_UPSCALE")) : 0};
+std::atomic<std::uint32_t> g_upscalers{0};
 
 constexpr u32 kList = 0x70000318u;                             // where the next word of the drawing list goes
 constexpr u32 kCamera = 0x0035D210u, kCameraIndex = 0x0035D214u;  // the camera record in use (13FED0 sets both), and which view it is
@@ -74,7 +77,13 @@ Values get() {
 void set(const Values &values) {
     if (!g_fixed) g_now = packed(values);
 }
-bool any() { return g_now.load(std::memory_order_relaxed) != 0; }
+int upscaling() { return g_upscaling.load(std::memory_order_relaxed); }
+void set_upscaling(int kind) {
+    if (!g_upscaling_fixed) g_upscaling = kind < 0 || kind > 2 ? 0 : kind;
+}
+std::uint32_t upscalers() { return g_upscalers.load(std::memory_order_acquire); }
+void set_upscalers(std::uint32_t kinds) { g_upscalers.store(kinds, std::memory_order_release); }
+bool any() { return g_now.load(std::memory_order_relaxed) != 0 || (upscaling() && upscalers() & 1u << upscaling()); }
 
 int preset_of(const Values &values) {
     for (int n = 0; n < kPresets; ++n) {

@@ -122,6 +122,7 @@ else()
         runtime/src/kernel.cpp
         runtime/src/camera.cpp
         runtime/src/effects.cpp
+        runtime/src/gs/gpu/upscaler_load.cpp
         runtime/src/options_page.cpp
         runtime/src/hw.cpp
         runtime/src/cop.cpp

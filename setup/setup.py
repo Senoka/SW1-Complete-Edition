@@ -268,7 +268,7 @@ def link(objects):
         say('\n'.join(done.stdout.strip().splitlines()[-15:]))
         stop('The parts of the game could not be put together. Please report it with the log.')
     try:
-        for name in ('SDL2.dll', 'dxcompiler.dll'):
+        for name in ('SDL2.dll', 'dxcompiler.dll', 'swce_upscaler.dll', 'nvngx_dlss.dll', 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll'):
             shutil.copyfile(os.path.join(READY, name), os.path.join(GAME, name))
         os.replace(new, os.path.join(GAME, 'ps2run.exe'))
     except PermissionError:

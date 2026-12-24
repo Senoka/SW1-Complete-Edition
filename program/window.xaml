@@ -114,6 +114,7 @@
           <Button x:Name="ToWeb" Style="{StaticResource Link}" Content="Help and reports"/>
         </StackPanel>
         <TextBlock x:Name="Small" Foreground="{StaticResource Quiet}" FontSize="12" Margin="0,7,0,0"/>
+        <TextBlock Text="With NVIDIA DLSS and AMD FSR. NVIDIA GeForce RTX™ and DLSS are trademarks of NVIDIA Corporation." Foreground="{StaticResource Quiet}" FontSize="11" Opacity="0.75" Margin="0,4,0,0"/>
       </StackPanel>
     </Grid>
 

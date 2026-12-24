@@ -36,7 +36,8 @@ struct Fx {
 // colour; 35 frame and z buffer: where, width, where, format; 36-38 world (from the camera) to screen x, y, w (36, 37 w: where the game's fog begins and ends);
 // 39, 40 the screen's right and down in the world; 41 sun shafts, cloud shadows, wet ground, seconds;
 // 42 weather: kind, count, size, the box it fills; 43 how far it has drifted (in boxes), colour fringe;
-// 44 the box's middle, from the camera.
+// 44 the box's middle, from the camera; 45 how far to the side the scene was drawn, in samples, and whether it is a new one;
+// 46 the w that counts as nearest.
 fn f(i: u32) -> vec4<f32> {
     return fx.v[i];
 }
@@ -1018,4 +1019,130 @@ fn finish(@builtin(global_invocation_id) id: vec3<u32>) {
         c = clamp(c + g * f(28u).x * (1.0 - luma(c) * 0.6), vec3<f32>(0.0), vec3<f32>(1.0));
     }
     textureStore(out8, p, vec4<f32>(c, pixel.a));
+}
+
+// --- for UPSCALING and TAA (upscale.inl): where every dot of the picture was a frame ago
+
+struct Move {
+    @builtin(position) at: vec4<f32>,
+    @location(0) by: vec2<f32>,
+}
+
+// The people's triangles again: three words a corner, x | y << 16 in sixteenths of a pixel, z, and x | y << 16 a frame before.
+@vertex
+fn vs_moves(@builtin(vertex_index) i: u32) -> Move {
+    let scale = f(9u).x;
+    let now = vec2<f32>(f32(casters[i * 3u] & 0xFFFFu), f32(casters[i * 3u] >> 16u)) / 16.0;
+    let before = vec2<f32>(f32(casters[i * 3u + 2u] & 0xFFFFu), f32(casters[i * 3u + 2u] >> 16u)) / 16.0;
+    let p = ((now - f(9u).yz) * scale + 0.5 * scale + f(45u).xy) * f(8u).zw * 2.0 - 1.0;
+    var o: Move;
+    o.at = vec4<f32>(p.x, -p.y, clamp(f32(casters[i * 3u + 1u]) / 65536.0, 0.0, 1.0), 1.0);
+    o.by = (before - now) * scale;
+    return o;
+}
+
+@fragment
+fn fs_moves(in: Move) -> @location(0) vec4<f32> {
+    return vec4<f32>(in.by, 1.0, 0.0);
+}
+
+// Scenery moves as the camera does; a person as their triangles say. Also the scene and its depths once more, for the upscaler.
+@compute @workgroup_size(8, 8)
+fn vectors(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (!inside(id.xy, textureDimensions(out16))) {
+        return;
+    }
+    let p = vec2<i32>(id.xy);
+    let w = far_at(p);
+    let here = vec2<f32>(p) - f(45u).xy;
+    let at = vec4<f32>(world_at(here, w), 1.0);
+    let before = at.x * f(4u) + at.y * f(5u) + at.z * f(6u) + f(7u);
+    var by = vec2<f32>(0.0);
+    if (before.w > 1e-3) {
+        by = (before.xy / before.w - f(9u).yz) * f(9u).x - here;
+    }
+    if (dist_at(p) < 0.0) {
+        var m = textureLoad(t1, p, 0);
+        for (var i = 0; i < 4 && m.z == 0.0; i = i + 1) {  // a dot on the rim, which the other drawing did not count
+            let side = array<vec2<i32>, 4>(vec2<i32>(1, 0), vec2<i32>(-1, 0), vec2<i32>(0, 1), vec2<i32>(0, -1))[i];
+            m = textureLoad(t1, clamp(p + side, vec2<i32>(0), vec2<i32>(textureDimensions(t1)) - 1), 0);
+        }
+        if (m.z > 0.0) {
+            by = m.xy;
+        }
+    }
+    textureStore(out16, p, vec4<f32>(by, 0.0, 0.0));
+    textureStore(out8, p, vec4<f32>(textureLoad(t0, p, 0).rgb, 1.0));
+    textureStore(out32, p, vec4<f32>(clamp(f(46u).x / max(w, 1e-3), 0.0, 1.0), 0.0, 0.0, 0.0));
+}
+
+// The picture of the frames before at a place between dots (Catmull and Rom's curve; nine smooth reads for sixteen dots).
+fn past_at(uv: vec2<f32>) -> vec3<f32> {
+    let size = f(8u).xy;
+    let at = uv * size;
+    let middle = floor(at - 0.5) + 0.5;
+    let t = at - middle;
+    let w0 = t * (-0.5 + t * (1.0 - 0.5 * t));
+    let w1 = 1.0 + t * t * (-2.5 + 1.5 * t);
+    let w2 = t * (0.5 + t * (2.0 - 1.5 * t));
+    let w3 = t * t * (-0.5 + 0.5 * t);
+    let w12 = w1 + w2;
+    let a = (middle - 1.0) / size;
+    let b = (middle + w2 / w12) / size;
+    let c = (middle + 2.0) / size;
+    var sum = textureSampleLevel(t1, smooth_s, b, 0.0).rgb * w12.x * w12.y;
+    sum = sum + textureSampleLevel(t1, smooth_s, vec2<f32>(a.x, b.y), 0.0).rgb * w0.x * w12.y;
+    sum = sum + textureSampleLevel(t1, smooth_s, vec2<f32>(c.x, b.y), 0.0).rgb * w3.x * w12.y;
+    sum = sum + textureSampleLevel(t1, smooth_s, vec2<f32>(b.x, a.y), 0.0).rgb * w12.x * w0.y;
+    sum = sum + textureSampleLevel(t1, smooth_s, vec2<f32>(b.x, c.y), 0.0).rgb * w12.x * w3.y;
+    let all = w12.x * w12.y + w0.x * w12.y + w3.x * w12.y + w12.x * w0.y + w12.x * w3.y;
+    return max(sum / all, vec3<f32>(0.0));
+}
+
+// TAA: this picture and the ones before it, each dot taken from where it was. What does not fit the dots around it is forgotten.
+@compute @workgroup_size(8, 8)
+fn steady(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (!inside(id.xy, textureDimensions(out16))) {
+        return;
+    }
+    let p = vec2<i32>(id.xy);
+    var sum = vec3<f32>(0.0);
+    var squares = vec3<f32>(0.0);
+    var low = vec3<f32>(1.0);
+    var high = vec3<f32>(0.0);
+    var smooth_now = vec3<f32>(0.0);
+    var weights = 0.0;
+    var nearest = p;
+    var near = 1e30;
+    for (var y = -1; y <= 1; y = y + 1) {
+        for (var x = -1; x <= 1; x = x + 1) {
+            let q = p + vec2<i32>(x, y);
+            let c = pick(q);
+            sum = sum + c;
+            squares = squares + c * c;
+            low = min(low, c);
+            high = max(high, c);
+            let off = vec2<f32>(f32(x), f32(y)) - f(45u).xy;  // where that dot's scene belongs
+            let k = exp(-2.3 * dot(off, off));
+            smooth_now = smooth_now + c * k;
+            weights = weights + k;
+            let w = far_at(q);
+            if (w < near) {
+                near = w;
+                nearest = q;
+            }
+        }
+    }
+    let now = smooth_now / weights;
+    let by = textureLoad(t2, clamp(nearest, vec2<i32>(f(29u).xy), vec2<i32>(f(29u).zw)), 0).xy;
+    let was = (vec2<f32>(p) + 0.5 + by) * f(8u).zw;
+    if (f(45u).z > 0.0 || any(was < vec2<f32>(0.0)) || any(was > vec2<f32>(1.0))) {
+        textureStore(out16, p, vec4<f32>(now, 1.0));
+        return;
+    }
+    let mean = sum / 9.0;
+    let wide = sqrt(max(squares / 9.0 - mean * mean, vec3<f32>(0.0))) * 1.25;
+    let past = clamp(past_at(was), max(low, mean - wide), min(high, mean + wide));
+    let k = clamp(0.07 + length(by) * 0.004, 0.07, 0.2);
+    textureStore(out16, p, vec4<f32>(mix(past, now, k), 1.0));
 }

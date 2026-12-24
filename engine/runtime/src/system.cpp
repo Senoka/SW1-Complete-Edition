@@ -25,6 +25,7 @@
 #include "ps2/state.hpp"
 #include "ps2/state_request.hpp"
 #include "ps2/system.hpp"
+#include "ps2/effects.hpp"
 #include "ps2/video.hpp"
 
 #ifdef __EMSCRIPTEN__
@@ -311,7 +312,7 @@ constexpr std::uint32_t kHudOn = 0x000F3F08u;  // the HUD code's on/off word, on
 
 // ---- The Graphics page (tools/graphics_code.py has the list of the words at kGraphics)
 constexpr std::uint32_t kGraphics = 0x06005800u, kGraphicsMarker = 0x53584758u;
-std::atomic<int> g_view_distance{100}, g_soldier_distance{100}, g_on_screen{128}, g_squad_size{0}, g_skip_castles{0}, g_field_of_view{30}, g_camera_height{0}, g_turn_lock{1}, g_center_camera{0};
+std::atomic<int> g_view_distance{100}, g_soldier_distance{100}, g_on_screen{128}, g_squad_size{0}, g_skip_castles{0}, g_field_of_view{30}, g_camera_height{0}, g_turn_lock{1}, g_center_camera{0}, g_v_sync{1}, g_buttons{0};
 
 // Per stage, one float each: where soldiers end, where scenery and fog end, where the fog starts; one screen, then two. Then the words
 // the running battle uses.
@@ -1719,8 +1720,16 @@ void set_graphics_settings(const GraphicsSettings &s) {
     g_camera_height.store(std::clamp(s.camera_height, 0, 45));
     g_turn_lock.store(s.turn_lock != 0);
     g_center_camera.store(s.center_camera != 0);
+    effects::set_upscaling(s.upscaling);
+    g_v_sync.store(s.v_sync != 0);
+    g_buttons.store(std::clamp(s.buttons, 0, 2));
 }
-GraphicsSettings graphics_settings() { return {g_view_distance.load(), g_soldier_distance.load(), g_on_screen.load(), g_squad_size.load(), g_skip_castles.load(), g_field_of_view.load(), g_camera_height.load(), g_turn_lock.load(), g_center_camera.load()}; }
+namespace {
+std::atomic<bool> g_xbox_pad{false};
+}
+void effects::set_xbox_pad(bool on) { g_xbox_pad = on; }
+bool effects::xbox_buttons() { return g_buttons.load() == 2 || (!g_buttons.load() && g_xbox_pad.load()); }
+GraphicsSettings graphics_settings() { return {g_view_distance.load(), g_soldier_distance.load(), g_on_screen.load(), g_squad_size.load(), g_skip_castles.load(), g_field_of_view.load(), g_camera_height.load(), g_turn_lock.load(), g_center_camera.load(), effects::upscaling(), g_v_sync.load(), g_buttons.load()}; }
 
 bool widescreen_wanted() {
     const int asked = g_wide_request.load();

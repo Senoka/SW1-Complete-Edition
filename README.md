@@ -47,7 +47,11 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
   title menu.
 - **Bigger battles:** up to 224 soldiers on screen, squads of 10 or 20.
 - **Picture:** true 16:9, up to 4K, more view distance, a wider field of view, a higher camera, three HUD sizes.
-- **Effects:** 21 of them on a second page (L1 or R1): shadows, lighting, metal, skin and hair, sun shafts, glow, depth of field, weather and more. All off
+- **UPSCALING:** NVIDIA DLSS 4.5 (GeForce RTX cards) or AMD FSR (any card with Direct3D 12) draw battles as fine as your screen, without jagged edges, whatever
+  RESOLUTION says. The gauges and texts stay as they are.
+- **V SYNC** on or off, and **ANTI ALIASING** (FXAA or TAA, on the second page).
+- **BUTTONS:** the game shows the buttons of an Xbox or a PlayStation controller, by itself the one you use.
+- **Effects:** 21 of them on a second page (L1 or R1, LB or RB): shadows, lighting, metal, skin and hair, sun shafts, glow, depth of field, weather and more. All off
   is the original look.
 - **SKIP CASTLES:** a stage that goes on inside a castle is won with its battlefield half, and counts as done.
 - **TURN LOCK:** off lets you turn your attacks for the whole swing.

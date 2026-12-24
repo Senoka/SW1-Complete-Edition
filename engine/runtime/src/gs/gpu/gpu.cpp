@@ -31,6 +31,7 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <sys/stat.h>
 #include <thread>
@@ -41,6 +42,20 @@
 #endif
 
 #include "texel_bounds.hpp"
+#include "upscaler.h"
+#ifdef _WIN32
+extern "C" {  // added to the graphics library by us: the Direct3D 12 objects behind its own (native-access.rs)
+void *wgpuDeviceGetD3D12Device(WGPUDevice device);
+void *wgpuDeviceGetD3D12Queue(WGPUDevice device);
+void *wgpuTextureGetD3D12Resource(WGPUTexture texture);
+}
+#endif
+namespace ps2::gs::gpu {  // upscaler_load.cpp
+extern SwceUpscalerRun g_upscaler_run;
+extern SwceUpscalerRest g_upscaler_rest;
+extern SwceUpscalerText g_upscaler_text;
+std::uint32_t upscaler_load(void *device, void *queue);
+}
 #include "trusted.hpp"
 #include "hwcache.hpp"
 #include "hwstat.hpp"
@@ -87,6 +102,7 @@ WGPUAdapter g_adapter = nullptr;
 WGPUSurface g_surface = nullptr;
 WGPUTextureFormat g_surface_format = WGPUTextureFormat_Undefined;
 WGPUPresentMode g_present_mode = WGPUPresentMode_Fifo;
+WGPUPresentMode g_present_on = WGPUPresentMode_Fifo, g_present_off = WGPUPresentMode_Fifo;  // for V SYNC on and off
 std::uint32_t g_frame_latency = 0;  // pictures the swap chain may keep in flight; 0 = the library's default (2)
 std::uint32_t g_surface_width = 0, g_surface_height = 0;
 WGPURenderPipeline g_blit = nullptr;
@@ -146,6 +162,12 @@ std::uint64_t g_fx_last = 0;                        // the frame the effects ran
 std::vector<std::uint32_t> g_fx_people_shapes;      // fx.inl, FxJob::casters
 bool g_fx_metal = false;                            // the shapes of metal are marked
 void fx_sheet(std::uint32_t dbp, std::uint64_t key);
+void up_ask();
+const std::uint8_t *buttons_upload(const std::uint8_t *bytes, std::size_t size);  // buttons.inl
+void buttons_refresh();
+extern int g_buttons_shown;
+WGPUBindGroup up_present();                          // upscale.inl
+extern WGPURenderPipeline g_up_blit;
 // The draw program with mipmap levels (HAS_MIP = true in gs.wgsl) takes as long to translate as all the others together on FXC, so it is built
 // in the background after the plain programs; a batch that needs it waits for it (pipeline_of), every other batch never does.
 WGPUComputePipeline g_raster_mip = nullptr;
@@ -3536,6 +3558,7 @@ void queue_pre(const PreOp &op) {
 void submit(WGPUTextureView present_view);
 
 std::uint64_t queue_upload(const std::uint8_t *bytes, std::size_t size, std::uint32_t lead_bits) {
+    if (g_image.dbp == 0x35A0u && g_image.dpsm == PSMT4) [[unlikely]] bytes = buttons_upload(bytes, size);
     Image &im = g_image;
     const std::uint64_t bits = static_cast<std::uint64_t>(size) * 8;
     if (bits <= lead_bits) return 0;
@@ -3864,8 +3887,9 @@ void encode_present(WGPUCommandEncoder enc, WGPUTextureView view, const WGPUPass
     const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
     const float vw = std::min(w, h * aspect), vh = vw / aspect;
     wgpuRenderPassEncoderSetViewport(rp, (w - vw) * 0.5f, (h - vh) * 0.5f, vw, vh, 0.0f, 1.0f);
-    wgpuRenderPassEncoderSetPipeline(rp, pipeline ? pipeline : g_blit);
-    wgpuRenderPassEncoderSetBindGroup(rp, 0, g_blit_group, 0, nullptr);
+    const WGPUBindGroup up = pipeline ? nullptr : up_present();
+    wgpuRenderPassEncoderSetPipeline(rp, pipeline ? pipeline : up ? g_up_blit : g_blit);
+    wgpuRenderPassEncoderSetBindGroup(rp, 0, up ? up : g_blit_group, 0, nullptr);
     wgpuRenderPassEncoderDraw(rp, 3, 1, 0, 0);
     if (!pipeline && g_overlay.on && g_overlay.group && g_surface_width && g_surface_height) {
         // the panel's own rectangle, cut to the window (a window made smaller than the panel shows its top left part)
@@ -3945,6 +3969,7 @@ void blit_check() {
 }
 
 #include "fx.inl"
+#include "upscale.inl"
 
 // PS2_GPU_PROFILE in a window also times the picture's render pass (blit and overlay), as a line "present" after the frame's commands.
 void profile_submit(WGPUTextureView present_view) {
@@ -4001,6 +4026,7 @@ void profile_submit(WGPUTextureView present_view) {
     wgpuQueueSubmit(g_queue, 1, &cmd);
     wgpuCommandBufferRelease(cmd);
     wgpuCommandEncoderRelease(enc);
+    up_run();  // (seen from the next picture on)
     if (timed) {
         bool done = false;
         WGPUBufferMapCallbackInfo cb = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
@@ -4085,7 +4111,7 @@ void submit(WGPUTextureView present_view = nullptr) {
         ++g_hitch_now.submits;
     }
     // the submit thread takes the writes, finish, submit and present (post above); a present only with its surface texture (present())
-    const bool async = post::enabled() && !g_live && !hwcache::g_on && !ps2::hitch::on() && !g_bench.configured && !hw::g_memlog
+    const bool async = post::enabled() && !ps2::effects::upscaling() && g_up_pending.slot < 0 && !g_live && !hwcache::g_on && !ps2::hitch::on() && !g_bench.configured && !hw::g_memlog
         && (!present_view || post::g_present_texture);
     post::g_presented_async = false;
     const bool post_writes = async && post::mode() == 1;
@@ -4188,6 +4214,14 @@ void submit(WGPUTextureView present_view = nullptr) {
     if (measure) {
         wgpuCommandEncoderResolveQuerySet(enc, g_queries, 0, 2, g_query_resolve, 0);
         wgpuCommandEncoderCopyBufferToBuffer(enc, g_query_resolve, 0, g_query_read, 0, 16);
+    }
+    if (g_up_pending.slot >= 0 && !async) {  // the upscaler's own work goes between the scene and the window
+        const WGPUCommandBuffer scene = wgpuCommandEncoderFinish(enc, nullptr);
+        wgpuQueueSubmit(g_queue, 1, &scene);
+        wgpuCommandBufferRelease(scene);
+        wgpuCommandEncoderRelease(enc);
+        up_run();
+        enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
     }
     if (present_view) {
         wt::Scope s(wt::kRenderPass);
@@ -5455,6 +5489,7 @@ bool init(Mode m) {
     if (!compile_pipelines()) return false;
     ensure_capacity();
     if (ps2::effects::any() && !hw::enabled()) fx_ready();
+    up_ask();
     if (hw::enabled() && !g_bench.configured && os::env("PS2_GPU_HW_LIVE") != "0") {  // PS2_GPU_HW=1 without the bench draws the running game's plain shapes on the card
         hw::Context hc{g_device, g_queue, g_vram, g_tables, g_clut, g_scratch, g_cache, g_layout, {}, kUpload, kLoadClut, kRaster, kDecode, kSnapshot, g_scale, nullptr, bytes_of_vram(), kGsShader};
         g_live = hw::live_init(hc);
@@ -5647,11 +5682,12 @@ void draw(const State &st, const Vertex *v, int count) {
                 cache.mip_levels[n] = mip_level_range(w, cache.mip, n);
         }
     }
-    if (g_fx_people) [[unlikely]] {
+    if (g_fx_people || g_up_people) [[unlikely]] {
         if (fx_blob(st, attr)) {  // the round shadows are drawn among the people: they are no part of a body
             if (g_fx_blobs) return;
         } else if (count == 3 && prim >= 3 && prim <= 5 && !(c.zbuf >> 32 & 1u) && (c.test & 0x3FFFu) != 0x1FF9u) {  // (what leaves no depth is smoke, dust or a weapon's trail)
-            fx_caster(v);
+            if (g_fx_people) fx_caster(v);
+            if (g_up_people) up_person(v, c.tex0);
         }
     } else if (g_fx_blobs && fx_blob(st, attr)) [[unlikely]] {
         return;
@@ -5659,7 +5695,8 @@ void draw(const State &st, const Vertex *v, int count) {
     const std::uint32_t *setup = cache.setup;
     const std::uint32_t flags = cache.flags;
     const bool fst = flags & 16u, iip = flags & 1u;
-    const int ofx = static_cast<int>(c.xyoffset & 0xFFFFu), ofy = static_cast<int>((c.xyoffset >> 32) & 0xFFFFu);
+    int ofx = static_cast<int>(c.xyoffset & 0xFFFFu), ofy = static_cast<int>((c.xyoffset >> 32) & 0xFFFFu);
+    if (g_up_moving) [[unlikely]] up_shift(setup, flags, ofx, ofy);
     const int scax0 = static_cast<int>(setup[10] & 0xFFFFu), scax1 = static_cast<int>(setup[10] >> 16);
     const int scay0 = static_cast<int>(setup[11] & 0xFFFFu), scay1 = static_cast<int>(setup[11] >> 16);
     const auto sx = [&](const Vertex &p) { return (static_cast<float>(p.x) - static_cast<float>(ofx)) / 16.0f; };
@@ -6010,6 +6047,8 @@ void people(bool on) {
     const ps2::effects::Values want = ps2::effects::get();
     const bool lately = g_fx_state == 1 && ps2::effects::any() && frame_count() - g_fx_last <= 8;
     g_fx_people = on && lately;
+    g_up_people = on && up_kind(want) != 0;
+    if (on) g_up_now.clear();
     g_fx_metal = g_fx_people && (want[ps2::effects::kMetal] != 0 || want[ps2::effects::kSkin] != 0);
     if (on) {
         g_fx_people_shapes.clear();
@@ -6021,7 +6060,8 @@ void people(bool on) {
 // A battle's picture is drawn, but for the HUD (effects.cpp): the effects go into the frame's work here. `words`: the camera.
 void effects(const State &s, const std::uint32_t *words) {
     if (g_mode == Mode::off || hw::enabled()) return;
-    g_fx_blobs = g_fx_people = false;
+    g_fx_blobs = g_fx_people = g_up_people = false;
+    if (!ps2::effects::any()) g_up_moving = false;
     if (!ps2::effects::any() || !fx_ready()) return;
     if (g_image.active && !g_image.pending.empty()) flush_image();
     emit_all();
@@ -6055,6 +6095,7 @@ void effects(const State &s, const std::uint32_t *words) {
     put(29, x0 * g_scale, y0 * g_scale, f.right - 1.0, f.bottom - 1.0);
     put(27, (s.fogcol & 0xFFu) / 255.0, (s.fogcol >> 8 & 0xFFu) / 255.0, (s.fogcol >> 16 & 0xFFu) / 255.0, f.v[27][3]);
     put(35, row[1], row[2], row[5], row[6]);
+    up_scene(f, row, words[ps2::effects::kView] != 0, !x0 && !y0 && f.right == f.width && f.bottom == f.height);
     // From the next frame on the draw program notes the depths of this picture.
     fx_exact(f.width * f.height);
     g_fx_row = f.width, g_fx_zbp = row[5], g_fx_fbw = row[2];
@@ -6452,6 +6493,7 @@ void read_state(std::vector<std::uint32_t> &vram, std::uint32_t &scale, std::vec
 void write_state(const std::vector<std::uint32_t> &vram, std::uint32_t scale, const std::vector<std::uint32_t> &clut) {
     wait_idle();
     ++g_picture_epoch;
+    g_buttons_shown = -1;
     if (stat::g_on) stat::state_loaded();
     if (hwcache::g_on) hwcache::state_loaded();
     dec_reset();  // memory and palette are new: nothing kept is valid
@@ -6607,6 +6649,11 @@ bool attach_surface(const SurfaceTarget &target) {
             for (std::size_t i = 0; i < caps.presentModeCount; ++i)
                 if (caps.presentModes[i] == WGPUPresentMode_Immediate) g_present_mode = WGPUPresentMode_Immediate;
     }
+    g_present_on = g_present_off = g_present_mode;
+    for (const WGPUPresentMode wanted : {WGPUPresentMode_Mailbox, WGPUPresentMode_Immediate})
+        for (std::size_t i = 0; i < caps.presentModeCount; ++i)
+            if (caps.presentModes[i] == wanted) g_present_off = wanted;
+    if (!ps2::graphics_settings().v_sync) g_present_mode = g_present_off;
     // PS2_PRESENT_MODE=fifo, relaxed, mailbox or immediate asks for one mode (when the surface offers it); PS2_FRAME_LATENCY=1..8 sets how many
     // pictures the swap chain keeps in flight. Both are for experiments (docs/speed.md); the log line below says what is used.
     if (std::string want = os::env("PS2_PRESENT_MODE"); !want.empty()) {
@@ -6614,7 +6661,7 @@ bool attach_surface(const SurfaceTarget &target) {
         const WGPUPresentMode asked = want == "fifo" ? WGPUPresentMode_Fifo : want == "relaxed" ? WGPUPresentMode_FifoRelaxed : want == "mailbox" ? WGPUPresentMode_Mailbox : want == "immediate" ? WGPUPresentMode_Immediate : WGPUPresentMode_Undefined;
         bool offered = false;
         for (std::size_t i = 0; i < caps.presentModeCount; ++i) offered |= caps.presentModes[i] == asked;
-        if (offered) g_present_mode = asked;
+        if (offered) g_present_mode = g_present_on = g_present_off = asked;
         else std::fprintf(stderr, "[gpu] PS2_PRESENT_MODE=%s is not fifo, relaxed, mailbox or immediate, or this surface does not offer it: ignored\n", want.c_str());
     }
     if (const int latency = std::atoi(os::env("PS2_FRAME_LATENCY").c_str()); latency >= 1 && latency <= 8) g_frame_latency = static_cast<std::uint32_t>(latency);
@@ -6868,6 +6915,7 @@ void set_scale(std::uint32_t new_scale) {
     drop_stream();
     // the depth round trip's copies stay: each knows its scale, so a read still gives the game its bytes and a put-back at the new scale is refused
 
+    up_forget();
     g_scale = new_scale;
     g_fx_row = 0;
     ps2::set_video_scale(g_scale);
@@ -6929,6 +6977,10 @@ void apply_pending_scale() {
     else set_scale(wanted);
 }
 
+namespace {
+#include "buttons.inl"
+}  // namespace
+
 // A picture the game has not changed since the last present (nothing drawn, uploaded or copied, the same read circuits, the same
 // window and picture look) is not handed to the screen again: the screen already shows it. PS2_PRESENT_SKIP=1 turns this on, 0 off.
 // At most kMaxSkipped in a row, so a window that lost its picture (a resize, a cover) gets one soon anyway.
@@ -6961,7 +7013,13 @@ void picture_key(const DisplaySource &src, std::uint32_t (&key)[29]) {
 bool present(const DisplaySource &src) {
     if (!g_surface) return false;
     g_last_src = src;
+    buttons_refresh();
     apply_pending_scale();
+    if (const WGPUPresentMode mode = ps2::graphics_settings().v_sync ? g_present_on : g_present_off; mode != g_present_mode) {
+        g_present_mode = mode;
+        configure_surface();
+        std::fprintf(stderr, "[gpu] presenting with %s from now on\n", present_mode_name(mode));
+    }
     fx_rest();
     static PresentLog log;
     const double flush0 = log.flush, acquire0 = log.acquire, submit0 = log.submit, present0 = log.present;

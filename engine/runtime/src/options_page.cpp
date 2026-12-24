@@ -10,7 +10,7 @@
 //   268BB0 a picture   2681A0 the bar behind the chosen row   6C6C70 the line under a row   1CB640 a text   268950 the heading
 //
 // The words the game does not have are put together from the letters of the words it has, which are in its memory anyway; this file only
-// knows where each letter stands. Q's tail and Z are drawn here, because none of the menu's words has them.
+// knows where each letter stands. Q's tail, X, Y and Z are drawn here, because none of the menu's words has them.
 #include "ps2/effects.hpp"
 #include "ps2/memory.hpp"
 #include "ps2/system.hpp"
@@ -42,7 +42,7 @@ constexpr u32 kDrawSettings = 0x006C0170u, kInputSettings = 0x006BBD40u;  // the
 constexpr int kSettingsPage = 1, kPage = 18, kEffectsPage = 19, kMainRow = 6;  // our pages; our line on the first page
 
 enum Kind { kMainDraw, kMainInput, kPageDraw, kPageInput };
-enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kResolution, kWide, kHud, kDefault, kDone, kRows };
+enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kResolution, kUpscale, kVSync, kWide, kHud, kButtons, kDefault, kDone, kRows };
 // Both pages have more rows than fit, so they show kShown of them around the chosen one.
 constexpr int kPresetRow = 0, kFirstEffect = 1, kEffectsDefault = kFirstEffect + effects::kCount, kEffectsDone = kEffectsDefault + 1, kEffectsRows = kEffectsDone + 1, kShown = 9;
 constexpr u32 kEffectsRow = kRow + 4u, kEffectsTop = kRow + 8u, kOnOurs = kRow + 0xCu, kTop = kRow + 0x10u;  // kOnOurs: which of our rows of SETTINGS is the chosen one, from 1; 0 none
@@ -186,6 +186,16 @@ public:
                      Shape{{{8.6f, 1.2f}, {12.2f, 1.2f}, {3.9f, 16.8f}, {0.3f, 16.8f}}}, Shape{{{0.0f, 15.9f}, {12.0f, 15.9f}, {12.0f, 18.0f}, {0.0f, 18.0f}}},
                      Shape{{{10.9f, 12.4f}, {12.4f, 12.4f}, {12.2f, 18.0f}, {10.4f, 18.0f}}}},
                     0, 8);
+        draw_shapes(glyphs_['X' - 'A'],
+                    {Shape{{{1.2f, 0.6f}, {4.9f, 0.6f}, {13.0f, 17.4f}, {9.3f, 17.4f}}}, Shape{{{11.2f, 0.6f}, {12.9f, 0.6f}, {2.6f, 17.4f}, {0.9f, 17.4f}}},
+                     Shape{{{-0.2f, 0.0f}, {6.4f, 0.0f}, {6.4f, 1.6f}, {-0.2f, 1.6f}}}, Shape{{{9.2f, 0.0f}, {14.4f, 0.0f}, {14.4f, 1.6f}, {9.2f, 1.6f}}},
+                     Shape{{{-0.6f, 16.4f}, {4.6f, 16.4f}, {4.6f, 18.0f}, {-0.6f, 18.0f}}}, Shape{{{7.8f, 16.4f}, {14.4f, 16.4f}, {14.4f, 18.0f}, {7.8f, 18.0f}}}},
+                    0, 8);
+        draw_shapes(glyphs_['Y' - 'A'],
+                    {Shape{{{0.8f, 0.6f}, {4.4f, 0.6f}, {8.6f, 9.6f}, {5.4f, 10.6f}}}, Shape{{{11.0f, 0.6f}, {12.7f, 0.6f}, {8.3f, 10.6f}, {6.7f, 9.6f}}},
+                     Shape{{{5.4f, 9.0f}, {8.4f, 9.0f}, {8.4f, 17.0f}, {5.4f, 17.0f}}}, Shape{{{-0.6f, 0.0f}, {6.0f, 0.0f}, {6.0f, 1.6f}, {-0.6f, 1.6f}}},
+                     Shape{{{9.0f, 0.0f}, {14.2f, 0.0f}, {14.2f, 1.6f}, {9.0f, 1.6f}}}, Shape{{{3.4f, 16.4f}, {10.4f, 16.4f}, {10.4f, 18.0f}, {3.4f, 18.0f}}}},
+                    0, 8);
     }
     const Glyph &of(char c) const { return glyphs_[static_cast<std::size_t>(c - 'A')]; }
 
@@ -291,17 +301,17 @@ Picture finish(const Picture &word, Style style) {
 }
 
 // ---- the page's own archive, in the game's format
-constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIELD OF VIEW", "CAMERA HEIGHT", "SOLDIERS", "SQUAD SIZE", "RESOLUTION", "WIDESCREEN", "HUD SIZE", "DEFAULT", "DONE", "GRAPHICS",
+constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIELD OF VIEW", "CAMERA HEIGHT", "SOLDIERS", "SQUAD SIZE", "RESOLUTION", "UPSCALING", "V SYNC", "WIDESCREEN", "HUD SIZE", "BUTTONS", "DEFAULT", "DONE", "GRAPHICS",
                                         // the second page, in the order of effects::Effect
                                         "PRESET", "SHADOWS", "LIGHTING", "METAL", "SKIN AND HAIR", "SUN HEIGHT", "SOFT SHADE", "SUN SHAFTS", "CLOUD SHADOWS", "GLOW", "DEPTH OF FIELD", "MIST", "WET GROUND", "WEATHER",
-                                        "MOTION BLUR", "COLORS", "BRIGHTNESS", "SMOOTH EDGES", "SHARPNESS", "VIGNETTE", "FILM GRAIN", "LENS FRINGE",
+                                        "MOTION BLUR", "COLORS", "BRIGHTNESS", "ANTI ALIASING", "SHARPNESS", "VIGNETTE", "FILM GRAIN", "LENS FRINGE",
                                         // our rows of the SETTINGS page
                                         "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA"};
 constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 3;
 static_assert(std::size(kLabels) == kLabelOurs + kOurs);
 constexpr std::string_view kWords[] = {"NORMAL", "LARGE", "HUGE", "MEDIUM", "SMALL", "OFF", "ON", "LOW", "HIGH", "ULTRA", "PETALS", "LEAVES", "DUST", "FIREFLIES", "RAIN", "SNOW",
-                                       "VIVID", "WARM", "COLD", "FILM", "PAINTED", "MONO"};
-enum Word { kNormal, kLarge, kHuge, kMedium, kSmall, kOff, kOn, kLow, kHigh, kUltra, kPetals, kLeaves, kDust, kFireflies, kRain, kSnow, kVivid, kWarm, kCold, kFilm, kPainted, kMono };
+                                       "VIVID", "WARM", "COLD", "FILM", "PAINTED", "MONO", "FSR", "DLSS", "FXAA", "TAA", "AUTO", "PS", "XBOX"};
+enum Word { kNormal, kLarge, kHuge, kMedium, kSmall, kOff, kOn, kLow, kHigh, kUltra, kPetals, kLeaves, kDust, kFireflies, kRain, kSnow, kVivid, kWarm, kCold, kFilm, kPainted, kMono, kFsr, kDlss, kFxaa, kTaa, kAuto, kPs, kXbox };
 enum Art { kArtHeading, kArtLabels, kArtWords = kArtLabels + 2 * static_cast<int>(std::size(kLabels)), kArtBars = kArtWords + 2 * static_cast<int>(std::size(kWords)), kArtCount = kArtBars + 4 };
 
 std::vector<u8> g_archive;  // made once a run; the game's memory gets a copy
@@ -512,6 +522,26 @@ bool change(int row, int step) {
         set_video_scale(static_cast<u32>(next));
         return true;
     }
+    case kUpscale: {  // (over the ones this PC cannot do)
+        int next = s.upscaling;
+        do next += step;
+        while (next > 0 && next <= 2 && !(effects::upscalers() & 1u << next));
+        if (next < 0 || next > 2) return false;
+        s.upscaling = next;
+        break;
+    }
+    case kVSync: {
+        const int next = move(s.v_sync, 1);
+        if (next == s.v_sync) return false;
+        s.v_sync = next;
+        break;
+    }
+    case kButtons: {
+        const int next = move(s.buttons, 2);
+        if (next == s.buttons) return false;
+        s.buttons = next;
+        break;
+    }
     case kWide: {
         const bool on = step < 0;  // ON stands on the left
         if (g_options.widescreen_built || on == widescreen_wanted()) return false;
@@ -560,6 +590,14 @@ std::string text_of(int row) {
         static const char *const kNames[] = {"480p, as on PlayStation 2", "720p", "1080p", "4K"};
         return std::string("Sharpness of the picture. Now ") + kNames[scale() - 1] + ".";
     }
+    case kUpscale: {
+        const bool can = effects::upscalers() & 1u << s.upscaling;
+        if (!s.upscaling) return effects::upscalers() ? "Draws battles much finer than RESOLUTION. Off for now." : "Needs a graphics card with Direct3D 12.";
+        if (!can) return s.upscaling == 2 ? "DLSS needs a GeForce RTX graphics card." : "FSR needs a graphics card with Direct3D 12.";
+        return s.upscaling == 2 ? "NVIDIA DLSS 4.5 draws battles fine enough for your screen." : "AMD FSR draws battles fine enough for your screen.";
+    }
+    case kVSync: return s.v_sync ? "Pictures wait for the screen. No torn pictures." : "Pictures do not wait. Quicker, but they can tear.";
+    case kButtons: return s.buttons == 1 ? "Shows the buttons of a PlayStation controller." : s.buttons == 2 ? "Shows the buttons of an Xbox controller." : "Shows the buttons of the controller you use.";
     case kWide: return widescreen_wanted() ? "Widescreen picture, 16:9." : "Original picture, 4:3.";
     case kHud: return widescreen_wanted() ? "Size of the gauges and the map in battle." : "Size of the gauges and the map. Needs widescreen.";
     case kDefault: return "Distances, camera, soldiers and squads as at first.";
@@ -592,13 +630,14 @@ using Choices = std::vector<Word>;
 const Choices &choices_of(int row) {
     static const Choices kAmount[] = {{kOff, kOn}, {kOff, kLow, kHigh}, {kOff, kLow, kMedium, kHigh}, {kOff, kLow, kMedium, kHigh, kUltra}};
     static const Choices kSunHeights{kHigh, kMedium, kLow}, kWeathers{kOff, kPetals, kLeaves, kDust, kFireflies, kRain, kSnow}, kLooks{kNormal, kVivid, kWarm, kCold, kFilm, kPainted, kMono},
-        kBright{kNormal, kLow, kMedium, kHigh, kUltra};
+        kBright{kNormal, kLow, kMedium, kHigh, kUltra}, kSmooth{kOff, kFxaa, kTaa};
     if (row == kPresetRow) return kAmount[3];
     switch (row - kFirstEffect) {
     case effects::kSun: return kSunHeights;
     case effects::kWeather: return kWeathers;
     case effects::kColours: return kLooks;
     case effects::kGamma: return kBright;
+    case effects::kEdges: return kSmooth;
     default: return kAmount[effects::kRows[row - kFirstEffect].last - 1];
     }
 }
@@ -624,7 +663,7 @@ std::string text_of_effect(int row) {
                                          "Soft shade in corners and under feet.", "Beams of light from the sun.", "Shadows of clouds drift over the land.", "Bright things shine: sparks, fire, blades.",
                                          "What is far away gets soft, as in a film.", "Mist in the distance and over low ground.", "In the rain, wet ground mirrors the battle.",
                                          "Petals, leaves, dust, fireflies, rain or snow.", "Fast camera turns get smooth.", "The mood: vivid, warm, cold, film, painted, mono.",
-                                         "Makes dark battlefields easier to see.", "No more stairs on slanting edges.", "Brings out the detail of the picture.", "The corners of the picture get darker.",
+                                         "Makes dark battlefields easier to see.", "Smooth edges. TAA is finer. FSR and DLSS do it by themselves.", "Brings out the detail of the picture.", "The corners of the picture get darker.",
                                          "Fine grain, as on film.", "Slight color edges, as from a lens."};
     static_assert(std::size(kTexts) == effects::kCount);
     if (row == kPresetRow) {
@@ -707,12 +746,15 @@ u32 draw_page(u32 s) {
             list.picture(archive, widescreen_wanted() ? 0x24 : 0x33, 0x12C, y - 2, f.all);
             list.picture(archive, widescreen_wanted() ? 0x34 : 0x25, 0x1AC, y - 2, f.all);
             break;
+        case kUpscale: words(y, {{kOff, 0x11C}, {kFsr, 0x186}, {kDlss, 0x1F2}}, now.upscaling); break;
+        case kVSync: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.v_sync); break;
+        case kButtons: words(y, {{kAuto, 0x11C}, {kPs, 0x18E}, {kXbox, 0x1F2}}, now.buttons); break;
         case kHud: words(y, {{kLarge, 0x11C}, {kMedium, 0x17E}, {kSmall, 0x1F2}}, hud_choice()); break;
         default: break;
         }
     }
     list.bar_colour(0);
-    explain(list, text_of(chosen), "L1/R1: Effects (1 of 2)", f.all);
+    explain(list, text_of(chosen), effects::xbox_buttons() ? "LB/RB: Effects (1 of 2)" : "L1/R1: Effects (1 of 2)", f.all);
     return list.end();
 }
 
@@ -751,7 +793,7 @@ u32 draw_effects(u32 s) {
         draw_choices(list, choices_of(row), choice_of(row, now), y, f.all);
     }
     list.bar_colour(0);
-    explain(list, text_of_effect(chosen), "L1/R1: Game (2 of 2)", f.all);
+    explain(list, text_of_effect(chosen), effects::xbox_buttons() ? "LB/RB: Game (2 of 2)" : "L1/R1: Game (2 of 2)", f.all);
     return list.end();
 }
 
@@ -803,7 +845,11 @@ u32 draw_settings(u32 s) {
         for (int n = 0, at = 0xF2; n < 5; at += kWidths[n++]) list.picture(archive, (n == static_cast<int>(ld8(0x00501321u)) ? 0x1F : 0x2E) + n, at, y + 2, f.all);
     }
     list.bar_colour(0);
-    if (ours) explain(list, kOurTexts[ours - 1][now.*kOurSettings[ours - 1] != 0], nullptr, f.all);
+    if (ours) {
+        std::string text = kOurTexts[ours - 1][now.*kOurSettings[ours - 1] != 0];
+        if (const std::size_t at = text.find("L1"); at != std::string::npos && effects::xbox_buttons()) text.replace(at, 2, "LB");
+        explain(list, text, nullptr, f.all);
+    }
     return list.end();
 }
 
@@ -931,6 +977,7 @@ u32 input_page(u32 s) {
         GraphicsSettings first;
         const GraphicsSettings now = graphics_settings();
         for (const auto member : kOurSettings) first.*member = now.*member;  // (those are on another page)
+        first.upscaling = now.upscaling, first.v_sync = now.v_sync, first.buttons = now.buttons;  // (and those are about the PC)
         set_graphics_settings(first);
         list.sound(1);
     }

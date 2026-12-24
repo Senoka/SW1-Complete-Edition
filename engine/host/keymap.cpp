@@ -331,6 +331,13 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
             else bad("field_of_view is 30 to 60 (degrees from top to bottom), camera_height is 0 to 45 (degrees), turn_lock and center_camera are 0 or 1: ignored");
             continue;
         }
+        if (name == "upscaling" || name == "vsync" || name == "buttons") {
+            const std::string v = squash(value);
+            const int n = v == "off" || v == "auto" ? 0 : v == "on" || v == "fsr" || v == "playstation" ? 1 : v == "dlss" || v == "xbox" ? 2 : v.size() == 1 && v[0] >= '0' && v[0] <= '2' ? v[0] - '0' : -1;
+            if (n < 0 || (name == "vsync" && n > 1)) bad("upscaling is off, fsr or dlss, v_sync is on or off, buttons is auto, playstation or xbox: ignored");
+            else (name == "upscaling" ? config.upscaling : name == "vsync" ? config.v_sync : config.buttons) = n;
+            continue;
+        }
         if (name == "hudsize") {
             const std::string v = squash(value);
             if (v == "100" || v == "75" || v == "50") config.hud_size = std::atoi(v.c_str());

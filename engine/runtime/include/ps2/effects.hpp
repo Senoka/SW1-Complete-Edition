@@ -13,7 +13,7 @@ struct Row {
     int last;         // 0 to this
 };
 inline constexpr Row kRows[kCount] = {{"shadows", 4}, {"lighting", 2}, {"metal", 2}, {"skin", 2}, {"sun_angle", 2}, {"depth_shade", 3}, {"sun_shafts", 2}, {"cloud_shadows", 2}, {"glow", 3}, {"focus_blur", 3}, {"haze", 2}, {"wet_ground", 2},
-                                      {"weather", 6}, {"motion_blur", 2}, {"colours", 6}, {"gamma", 4}, {"smooth_edges", 1}, {"sharpen", 3}, {"dark_corners", 2}, {"film_grain", 2}, {"lens_fringe", 1}};
+                                      {"weather", 6}, {"motion_blur", 2}, {"colours", 6}, {"gamma", 4}, {"smooth_edges", 2}, {"sharpen", 3}, {"dark_corners", 2}, {"film_grain", 2}, {"lens_fringe", 1}};
 
 using Values = std::array<int, kCount>;
 
@@ -32,6 +32,16 @@ int preset_of(const Values &values);  // -1: none of them
 Values get();  // any thread
 void set(const Values &values);
 bool any();  // something is on: the drawing has work to do
+
+// UPSCALING on the first page: 0 off, 1 FSR, 2 DLSS (upscale.inl); and the kinds this PC can do, a bit each, once it is known.
+int upscaling();
+void set_upscaling(int kind);
+std::uint32_t upscalers();
+void set_upscalers(std::uint32_t kinds);
+
+// BUTTONS: whether the game shows an Xbox controller's (buttons.inl). The window says what is plugged in.
+bool xbox_buttons();
+void set_xbox_pad(bool on);
 
 // The camera's packet in the game's drawing list: words of 32 bits, each a write to the GS register 0x7F, which the console does not have.
 inline constexpr std::uint32_t kRegister = 0x7F, kTag = 0x4658;  // word | index << 32 | tag << 48

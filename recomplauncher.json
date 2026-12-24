@@ -114,6 +114,34 @@
       "defaults": {"scale": "1"}
     },
     {
+      "id": "upscaling",
+      "label": "Upscaling",
+      "group": "Picture",
+      "help": "Draws battles as fine as your screen, without jagged edges. DLSS 4.5 needs a GeForce RTX card, FSR any card with Direct3D 12.",
+      "choices": [{"label": "Off", "set": {"upscaling": "off"}}, {"label": "FSR", "set": {"upscaling": "fsr"}}, {"label": "DLSS", "set": {"upscaling": "dlss"}}],
+      "defaults": {"upscaling": "off"}
+    },
+    {
+      "id": "v_sync",
+      "label": "V-Sync",
+      "group": "Picture",
+      "help": "On: no torn pictures. Off: a little quicker.",
+      "choices": [{"label": "On", "set": {"v_sync": "on"}}, {"label": "Off", "set": {"v_sync": "off"}}],
+      "defaults": {"v_sync": "on"}
+    },
+    {
+      "id": "buttons",
+      "label": "Buttons",
+      "group": "Picture",
+      "help": "Which controller's buttons the game shows.",
+      "choices": [
+        {"label": "The controller you use", "set": {"buttons": "auto"}},
+        {"label": "PlayStation", "set": {"buttons": "playstation"}},
+        {"label": "Xbox", "set": {"buttons": "xbox"}}
+      ],
+      "defaults": {"buttons": "auto"}
+    },
+    {
       "id": "field_of_view",
       "label": "Field of View",
       "group": "Picture",
@@ -523,10 +551,14 @@
     },
     {
       "id": "smooth_edges",
-      "label": "Smooth Edges",
+      "label": "Anti-aliasing",
       "group": "Effects",
-      "help": "No more stairs on slanting edges.",
-      "choices": [{"label": "Off", "set": {"smooth_edges": "0"}}, {"label": "On", "set": {"smooth_edges": "1"}}],
+      "help": "No more stairs on slanting edges. TAA is finer. Upscaling does this by itself.",
+      "choices": [
+        {"label": "Off", "set": {"smooth_edges": "0"}},
+        {"label": "FXAA", "set": {"smooth_edges": "1"}},
+        {"label": "TAA", "set": {"smooth_edges": "2"}}
+      ],
       "defaults": {"smooth_edges": "0"},
       "advanced": true
     },
