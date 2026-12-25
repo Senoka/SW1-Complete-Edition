@@ -1145,11 +1145,44 @@ void write_packed(std::uint32_t reg, const Reg128 &q) {
 // Fast path for the dominant 3-register PACKED vertex triplet (ST, RGBAQ, XYZF2/XYZ2 -> regs 0x412 / 0x512).
 // Keeps g_state (st, q, rgbaq, queue, count) and g_writes bit-identical to running packed_one() on each qword,
 // while eliminating per-qword register decode, switch dispatch, wrap checks, and rgbaq/st pack-then-unpack.
+// The last two corners of a strip that went to gpu::crowd_strip, as vertex() would have left them.
+[[gnu::noinline]] static void strip_end(const std::uint8_t *last_two, bool xyzf) {
+    State &s = g_state;
+    for (int i = 0; i < 2; ++i) {
+        std::uint32_t w[12];
+        std::memcpy(w, last_two + 48 * i, 48);
+        std::memcpy(&s.st, w, 8);
+        std::memcpy(&s.q, w + 2, 4);
+        s.rgbaq = (w[4] & 0xFFu) | (w[5] & 0xFFu) << 8 | (w[6] & 0xFFu) << 16 | (w[7] & 0xFFu) << 24 | static_cast<std::uint64_t>(w[2]) << 32;
+        Vertex &v = s.queue[i];
+        v.x = w[8] & 0xFFFFu, v.y = w[9] & 0xFFFFu;
+        v.z = xyzf ? (w[10] >> 4) & 0xFFFFFFu : w[10];
+        v.f = xyzf ? static_cast<std::uint8_t>(w[11] >> 4) : static_cast<std::uint8_t>(s.fog >> 56);
+        v.r = static_cast<std::uint8_t>(w[4]), v.g = static_cast<std::uint8_t>(w[5]), v.b = static_cast<std::uint8_t>(w[6]), v.a = static_cast<std::uint8_t>(w[7]);
+        std::memcpy(&v.q, w + 2, 4);
+        std::memcpy(&v.s, w, 8);
+        v.u = static_cast<std::uint32_t>(s.uv) & 0x3FFFu, v.v = static_cast<std::uint32_t>(s.uv >> 16) & 0x3FFFu;
+    }
+    s.queue[2] = s.queue[1];
+    s.count = (s.prim & 7u) == 4u ? 2 : 0;  // a list begins anew
+}
+
+void count_strips(std::uint64_t drawn, const std::uint64_t (&skipped)[3]) {
+    g_primitives += drawn;
+    g_writes[0x0C] += skipped[0], g_writes[0x0D] += skipped[1], g_writes[0x04] += skipped[2];
+}
+
 template <bool Xyzf>
 [[gnu::always_inline]] static inline std::uint32_t packed_run_st_rgbaq_xyz(const std::uint8_t *data, std::uint32_t count) {
     State &s = g_state;
     const std::uint32_t triplets = count / 3u;
     const std::uint8_t *p = data;
+#ifdef PS2_GPU
+    if (s.count == 0 && triplets >= 3 && gpu_on() && !cpu_raster() && !trace::any() && gpu::crowd_strip(s, data, triplets, Xyzf)) {
+        strip_end(data + static_cast<std::size_t>(triplets - 2) * 48, Xyzf);
+        return triplets * 3u;
+    }
+#endif
     for (std::uint32_t t = 0; t < triplets; ++t, p += 48) {
         Reg128 q0, q1, q2;
         std::memcpy(&q0, p, 16);

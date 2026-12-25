@@ -127,20 +127,24 @@ std::shared_ptr<People> g_people_now = std::make_shared<People>(), g_people_befo
 std::vector<std::shared_ptr<People>> g_people_spare;
 std::uint32_t g_people_caster_z = ~0u;  // PeopleWork::caster_z of the people being drawn
 
-void person(const Vertex *v, std::uint64_t tex0) {
-    if (!v[0].z || !v[1].z || !v[2].z) return;
-    People &p = *g_people_now;
-    if (p.count >= p.list.size()) {
-        if (p.count > 400000) return;
-        p.list.resize(std::max<std::size_t>(p.list.size() * 2, 32768));
-    }
-    PersonTri &t = p.list[p.count++];
+bool person_of(PersonTri &t, const Vertex *v, std::uint64_t tex0) {
+    if (!v[0].z || !v[1].z || !v[2].z) return false;
     for (int i = 0; i < 3; ++i) {
         const float q = v[i].q != 0 ? 1.0f / v[i].q : 1.0f;
         t.x[i] = static_cast<std::uint16_t>(v[i].x), t.y[i] = static_cast<std::uint16_t>(v[i].y), t.z[i] = v[i].z;
         t.s[i] = v[i].s * q, t.t[i] = v[i].t * q;
     }
     t.tex = static_cast<std::uint32_t>(tex0 & 0x3FFFu);
+    return true;
+}
+void person(const Vertex *v, std::uint64_t tex0) {
+    crowd_settle();
+    People &p = *g_people_now;
+    if (p.count >= p.list.size()) {
+        if (p.count > 400000) return;
+        p.list.resize(std::max<std::size_t>(p.list.size() * 2, 32768));
+    }
+    if (person_of(p.list[p.count], v, tex0)) ++p.count;
 }
 
 // What the helpers make of a picture's people.

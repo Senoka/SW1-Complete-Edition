@@ -696,16 +696,16 @@ void fx_sheet(std::uint32_t dbp, std::uint64_t key) {
 }
 
 // What a triangle shows: metal (1 to 3, how much), 4 skin, 5 hair, 0 anything else, by where its middle lies on its sheet.
-std::uint32_t fx_metal(const Vertex *v, std::uint64_t tex0, std::uint32_t flags) {
-    if ((flags & 18u) != 2u) return 0;
+// fx_metal_sheet: what is metal on this sheet, nullptr when nothing is; fx_metal_at: one triangle of it (crowd.inl asks from several threads).
+const std::uint8_t *fx_metal_sheet(std::uint64_t tex0, std::uint32_t flags, std::uint8_t &half) {
+    if ((flags & 18u) != 2u) return nullptr;
     static const bool weapons = [] {  // their sheet is sent once, as the game starts: a run that begins from a saved state has not seen it
         if (!g_fx_sheets[0x2F80]) fx_sheet(0x2F80, kFxWeapons);
         return true;
     }();
     (void)weapons;
     const std::uint8_t which = g_fx_sheets[tex0 & 0x3FFFu];
-    if (!which) return 0;
-    if (!(v[0].q > 0) || !(v[1].q > 0) || !(v[2].q > 0)) return 0;
+    if (!which) return nullptr;
     const FxMetalSheet &sheet = kFxMetalSheets[which - 1];
     using Grid = std::array<std::uint8_t, 64 * 256>;  // in steps of four dots
     static std::unique_ptr<Grid> grids[std::size(kFxMetalSheets)];
@@ -722,10 +722,20 @@ std::uint32_t fx_metal(const Vertex *v, std::uint64_t tex0, std::uint32_t flags)
             }
         }
     }
+    half = static_cast<std::uint8_t>(sheet.half);
+    return grid->data();
+}
+std::uint32_t fx_metal_at(const Vertex *v, std::uint64_t tex0, const std::uint8_t *grid, std::uint8_t half) {
+    if (!(v[0].q > 0) || !(v[1].q > 0) || !(v[2].q > 0)) return 0;
     typedef float F4 __attribute__((vector_size(16)));
     const F4 st = (F4{v[0].s, v[0].t, 0, 0} / F4{v[0].q, v[0].q, 1, 1} + F4{v[1].s, v[1].t, 0, 0} / F4{v[1].q, v[1].q, 1, 1} + F4{v[2].s, v[2].t, 0, 0} / F4{v[2].q, v[2].q, 1, 1}) / F4{3, 3, 3, 3};
     const float s = st[0], t = st[1];
     if (!(std::fabs(s) < 64) || !(std::fabs(t) < 64)) return 0;
-    const int x = static_cast<int>((s - std::floor(s)) * static_cast<float>(1u << (tex0 >> 26 & 15u))), y = static_cast<int>((t - std::floor(t)) * static_cast<float>(1u << (tex0 >> 30 & 15u))) << sheet.half;
-    return x < 256 && y < 1024 ? (*grid)[static_cast<std::size_t>(y / 4 * 64 + x / 4)] : 0;
+    const int x = static_cast<int>((s - std::floor(s)) * static_cast<float>(1u << (tex0 >> 26 & 15u))), y = static_cast<int>((t - std::floor(t)) * static_cast<float>(1u << (tex0 >> 30 & 15u))) << half;
+    return x < 256 && y < 1024 ? grid[static_cast<std::size_t>(y / 4 * 64 + x / 4)] : 0;
+}
+std::uint32_t fx_metal(const Vertex *v, std::uint64_t tex0, std::uint32_t flags) {
+    std::uint8_t half = 0;
+    const std::uint8_t *const grid = fx_metal_sheet(tex0, flags, half);
+    return grid ? fx_metal_at(v, tex0, grid, half) : 0;
 }

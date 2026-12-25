@@ -46,7 +46,8 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **One game:** the first game is loaded into Xtreme Legends by itself at the start: every character, story and stage from one menu. It starts right at the
   title menu.
 - **Bigger battles:** up to 224 soldiers on screen, squads of 10 or 20.
-- **TROOP DETAIL:** soldiers far away can be drawn simpler, for slower PCs. Starts at Ultra, the original look.
+- **TROOP DETAIL:** soldiers far away can be drawn simpler, for slower PCs. Starts at Ultra, the original look. When a crowd is too much for the PC, soldiers far away are drawn simpler
+  by themselves until it keeps up again.
 - **Picture:** true 16:9, up to 4K, more view distance, a wider field of view, a higher camera, three HUD sizes.
 - **UPSCALING:** NVIDIA DLSS 4.5 (GeForce RTX cards) or AMD FSR (any card with Direct3D 12) draw battles as fine as your screen, without jagged edges, whatever
   RESOLUTION says. The gauges and texts stay as they are.

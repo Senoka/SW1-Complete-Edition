@@ -47,6 +47,9 @@ constexpr float kShare[kLevels] = {0.5f, 0.25f, 0.125f};
 constexpr u32 kMostLines = 139, kMostCorners = 27;          // of a batch, as the game's own
 
 std::atomic<int> g_detail{0};
+int g_ease = 0;       // load()
+bool g_warm = false;  // it may soon be more: the lighter models are made
+int g_crowd = 0;      // people listed for the last picture
 // A man's height on the screen, in dots of the console's 640 across, below which he gets the first, second and third lighter model.
 constexpr float kHeight[4][kLevels] = {{0, 0, 0}, {40, 21, 11}, {62, 33, 17}, {110, 55, 28}};
 
@@ -662,12 +665,56 @@ const Known *lighter_of(u32 model, u32 person) {
 int detail() { return g_detail.load(std::memory_order_relaxed); }
 void set_detail(int kind) { g_detail.store(std::clamp(kind, 0, 3), std::memory_order_relaxed); }
 
+int eased() { return g_ease; }
+
+// A frame has 16.7 ms. The game runs slower when one of the threads needs more, so the detail goes down a step shortly before that, and up again
+// once there is so much room that the fuller models fit as well. Each time that was wrong it waits longer before it tries again.
+void load(double busiest) {
+    static const bool on = [] { const char *v = std::getenv("PS2_EASE"); return !v || *v != '0'; }();
+    static double sum = 0;
+    static int frames = 0, over = 0, calm = 0, patience = 120, since_up = 1 << 20, rest = 0;
+    if (!on) return;
+    since_up = std::min(since_up + 1, 1 << 20);
+    if (rest > 0) {  // the step before has not shown yet: pictures are under way, models being made
+        --rest;
+        return;
+    }
+    sum += std::min(busiest, 40.0);
+    over += busiest > 15.2;
+    if (++frames < 12) return;
+    const double mean = sum / frames;
+    const bool behind = over >= 9;  // (a long frame or two are a hitch, not a crowd)
+    sum = 0, frames = 0, over = 0;
+    g_warm = g_crowd >= 40 && (mean > 11 || g_ease);
+    if (g_crowd >= 40 && behind) {
+        calm = 0;
+        if (g_ease >= 3) return;
+        g_ease = std::max(g_ease, detail()) + (mean > 22 ? 2 : 1);
+        if (g_ease > 3) g_ease = 3;
+        if (since_up < 900) patience = std::min(patience * 2, 7200);
+        rest = 36;
+    } else if (g_ease && (mean < 8.5 || g_crowd < 40)) {
+        calm += 12;
+        if (calm < (g_crowd < 40 ? 60 : patience)) return;
+        calm = 0;
+        if (--g_ease <= detail()) g_ease = 0;
+        since_up = 0;
+        rest = 24;
+    } else {
+        calm = 0;
+    }
+    if (since_up > 7200) patience = 120;
+}
+
 void before_people(u32 camera) {
     static const int asked = [] { const char *v = std::getenv("PS2_DETAIL"); return v ? std::atoi(v) : -1; }();
     after_people();  // (a state saved in the middle of it)
-    const int kind = asked >= 0 ? asked : detail();
+    const int kind = std::max(asked >= 0 ? asked : detail(), g_ease);
     const u32 slots = ld32(kGp - 0x7740u), people = ld32(kGp - 0x78BCu);
-    if (!kind || !camera || slots < 0x00100000u || people < 0x00100000u) return;
+    g_crowd = 0;
+    if (slots >= 0x00100000u)
+        for (u32 n = 0; n < kMen; ++n) g_crowd += (ld32(slots + n * kSlotSize + 0x398u) >> 16 & 0xFFu) == 1u;
+    if ((!kind && !g_warm) || !camera || slots < 0x00100000u || people < 0x00100000u) return;
     if (!g_run) g_run = static_cast<u32>(std::hash<std::thread::id>{}(std::this_thread::get_id()) * 0x9E3779B1u ^ static_cast<u32>(std::time(nullptr))) | 1u;
     float m[16];
     for (u32 i = 0; i < 16; ++i) m[i] = real(camera + 4 * i);

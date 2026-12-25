@@ -593,7 +593,7 @@ std::string text_of(int row) {
         std::snprintf(b, sizeof b, "%d soldiers in each squad, from the next battle on.", s.squad_size);
         break;
     case kDetail:
-        return s.soldier_detail ? "Soldiers far away are drawn simpler. Low is the fastest." : "Soldiers far away are drawn in full. Lower is faster.";
+        return s.soldier_detail ? "Soldiers far away are drawn simpler. Low is the fastest." : "Far soldiers in full while the PC keeps up.";
     case kResolution: {
         static const char *const kNames[] = {"480p, as on PlayStation 2", "720p", "1080p", "4K"};
         return std::string("Sharpness of the picture. Now ") + kNames[scale() - 1] + ".";

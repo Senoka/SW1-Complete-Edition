@@ -655,6 +655,12 @@ struct Batch {
     Range fb_range, z_range;
     PageMask zpages;
 } g_batch;
+bool g_crowd_busy = false;  // helpers are still at the open batch's last shapes (crowd.inl)
+void crowd_settle_now();
+bool crowd_clear_of(const Range &r, bool clut);
+[[gnu::always_inline]] inline void crowd_settle() {
+    if (g_crowd_busy) [[unlikely]] crowd_settle_now();
+}
 
 struct SetupCache {
     std::uint32_t generation = ~0u, clut = ~0u, serial = 0;
@@ -3263,6 +3269,7 @@ void drop_stream() {
 }
 
 void reset_batch() {
+    crowd_settle();
     drop_stream();
     Batch &b = g_batch;
     exact_reset();
@@ -3307,6 +3314,7 @@ void place_tiles(tiles::Job *job) {
 
 // Places the finished jobs, oldest first; with `all` it waits for the jobs that are not done yet.
 void finish_tiles(bool all) {
+    if (all) crowd_settle();  // its records move
     if (all) drop_stream();  // a submit while a batch is open: its records move to the front of the array (Shapes::restart)
     if (all) tiles::build_waiting();  // the jobs the helper has not reached: built here rather than waited for
     while (tiles::Job *job = tiles::next_finished(all)) place_tiles(job);
@@ -3321,6 +3329,7 @@ bool tiles_to_helper() {
 }
 
 void flush_batch() {
+    crowd_settle();
     Batch &b = g_batch;
     if (b.prims.empty()) {
         b.key = ~0ull;
@@ -3471,6 +3480,10 @@ void flush_batch() {
 bool batch_conflict(const Range &r, bool clut) {
     Batch &b = g_batch;
     if (b.prims.empty()) return false;
+    if (g_crowd_busy) {
+        if (crowd_clear_of(r, clut)) return false;
+        crowd_settle();
+    }
     batch_ranges();
     if (b.fb_range.overlaps(r.lo, r.hi)) return true;
     if (b.zte && b.z_range.overlaps(r.lo, r.hi)) return true;
@@ -3570,6 +3583,7 @@ void emit_pre() {
 }
 
 void emit_all() {
+    crowd_settle();
     emit_pre();
     flush_batch();
 }
@@ -5712,12 +5726,8 @@ static bool compile_pipelines() {
     return true;
 }
 
-void draw(const State &st, const Vertex *v, int count) {
-    if (g_image.active && !g_image.pending.empty()) flush_image();
-    std::uint64_t attr = st.prim;
-    if (!(st.prmodecont & 1u)) attr = (st.prim & 7u) | (st.prmode & ~7ull);
-    const std::uint32_t prim = static_cast<std::uint32_t>(st.prim) & 7u;
-    const Context &c = st.ctx[(attr >> 9) & 1u];
+// What the registers say, for the shapes to come: made again when one of them was written.
+[[gnu::always_inline]] static inline void refresh_setup(const State &st, std::uint64_t attr) {
     SetupCache &cache = g_setup_cache;
     if (cache.generation != g_setup_generation || cache.attr != attr || cache.clut != g_clut_slot
         || (cache.waits && hw::live_ready_changed(cache.ready_seen))
@@ -5745,6 +5755,18 @@ void draw(const State &st, const Vertex *v, int count) {
                 cache.mip_levels[n] = mip_level_range(w, cache.mip, n);
         }
     }
+}
+
+#include "crowd.inl"
+
+void draw(const State &st, const Vertex *v, int count) {
+    if (g_image.active && !g_image.pending.empty()) flush_image();
+    std::uint64_t attr = st.prim;
+    if (!(st.prmodecont & 1u)) attr = (st.prim & 7u) | (st.prmode & ~7ull);
+    const std::uint32_t prim = static_cast<std::uint32_t>(st.prim) & 7u;
+    const Context &c = st.ctx[(attr >> 9) & 1u];
+    refresh_setup(st, attr);
+    SetupCache &cache = g_setup_cache;
     if (g_fx_people || g_up_people) [[unlikely]] {
         if (fx_blob(st, attr)) {  // the round shadows are drawn among the people: they are no part of a body
             if (g_fx_blobs) return;
@@ -5842,6 +5864,7 @@ void draw(const State &st, const Vertex *v, int count) {
     default:
         return;
     }
+    crowd_settle();
     if (stat::g_on) [[unlikely]] stat::shape(st, attr, v, count, flags, minx, miny, maxx, maxy, cache.tex.lo, cache.tex.hi);
     if (g_batch_log_frame > 1 && frame_count() == g_batch_log_frame) [[unlikely]] {  // PS2_BATCH_LOG=<frame>: every shape of that frame, for working out how the batches could be cut differently offline
         int r[4] = {0, 0, 0, 0};
@@ -6987,6 +7010,7 @@ void set_scale(std::uint32_t new_scale) {
     std::vector<std::uint32_t> base_vram(kMemorySize / 4);
     download(reinterpret_cast<std::uint8_t *>(base_vram.data()), 0, kMemorySize);
     wait_idle();
+    crowd_settle();
     finish_tiles(false);
     drop_stream();
     // the depth round trip's copies stay: each knows its scale, so a read still gives the game its bytes and a put-back at the new scale is refused

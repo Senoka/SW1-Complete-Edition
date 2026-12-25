@@ -28,6 +28,7 @@ extern Mode g_current_mode;  // set by init(); read through mode() on every shap
 inline Mode mode() { return g_current_mode; }
 bool init(Mode m);
 void draw(const State &s, const Vertex *v, int count);
+bool crowd_strip(const State &s, const std::uint8_t *data, std::uint32_t corners, bool own_fog);  // crowd.inl
 void people(bool on);                                    // for the effects (ps2/effects.hpp)
 void effects(const State &s, const std::uint32_t *words);
 void scenery(const State &s, std::uint32_t serial);        // for ps2/hidden.hpp

@@ -6,8 +6,10 @@
 //
 // The threads' own times come from their cycle counters: they do not depend on what else runs on the PC, unlike the waits.
 #include "ps2/pace_log.hpp"
+#include "ps2/lighter.hpp"
 #include "ps2/memory.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -155,15 +157,24 @@ void watch_pc() {
 
 void thread(int which) {
     thread_local bool said = false;
-    if (said || !on()) return;
+    if (said) return;
     said = true;
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_threads[which], 0, FALSE, DUPLICATE_SAME_ACCESS);
 }
 
 void frame(unsigned long long number) {
-    if (!on()) return;
     thread(0);
-    if (number % 100 || tracing()) return;
+    {
+        static double was[3] = {};
+        double busiest = 0;
+        for (int i = 0; i < 3; ++i) {
+            const double t = milliseconds(g_threads[i]);
+            busiest = std::max(busiest, t - was[i]);
+            was[i] = t;
+        }
+        lighter::load(busiest);
+    }
+    if (!on() || number % 100 || tracing()) return;
     static auto then = Clock::now();
     static double before[3] = {};
     static bool first = true;
@@ -174,7 +185,7 @@ void frame(unsigned long long number) {
         work[i] = (t - before[i]) / 100;
         before[i] = t;
     }
-    if (!first) std::fprintf(stderr, "[pace] frame %llu: %.2f ms a frame; at work: game %.2f, vectors %.2f, drawing %.2f\n", number, std::chrono::duration<double, std::milli>(now - then).count() / 100, work[0], work[1], work[2]);
+    if (!first) std::fprintf(stderr, "[pace] frame %llu: %.2f ms a frame; at work: game %.2f, vectors %.2f, drawing %.2f; detail eased to %d\n", number, std::chrono::duration<double, std::milli>(now - then).count() / 100, work[0], work[1], work[2], lighter::eased());
     first = false;
     then = now;
 }
@@ -188,7 +199,7 @@ void line(unsigned long long number, double handed_ms, double paced_ms, double s
             std::fprintf(f, "ms,frame,took,handing_over,pacing,sound_queued,work_game,work_vectors,work_drawing,"
                             "game_waits_vectors,game_waits_pictures,game_waits_readback,game_waits_state,game_waits_full,vectors_wait,vectors_wait_full,"
                             "draw_readback,draw_readbacks,draw_acquire,draw_present,draw_submit,draw_drain,draw_poll,draw_finish,draw_write,draw_upscaler,draw_people,draw_shaders,"
-                            "clock_step,stage,place,shapes,people,hidden,x,y,z\n");
+                            "clock_step,stage,eased,shapes,people,hidden,x,y,z\n");
             std::fprintf(stderr, "[trace] writing to %s\n", folder().c_str());
             std::thread(watch_pc).detach();
         }
@@ -237,7 +248,7 @@ void line(unsigned long long number, double handed_ms, double paced_ms, double s
             if (!std::isfinite(at[a])) at[a] = 0;
         }
     }
-    std::fprintf(out, ",%u,%u,%u,%llu,%d,%d,%.0f,%.0f,%.0f\n", clock - clock0, ld32(0x00521214u), 0u, static_cast<unsigned long long>(shapes - shapes0), drawn, hid, at[0], at[1], at[2]);
+    std::fprintf(out, ",%u,%u,%u,%llu,%d,%d,%.0f,%.0f,%.0f\n", clock - clock0, ld32(0x00521214u), static_cast<unsigned>(lighter::eased()), static_cast<unsigned long long>(shapes - shapes0), drawn, hid, at[0], at[1], at[2]);
     clock0 = clock, shapes0 = shapes;
     if (number % 60 == 0) std::fflush(out);
 }

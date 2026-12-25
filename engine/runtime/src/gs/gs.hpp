@@ -29,6 +29,8 @@ struct Vertex {
     std::uint8_t f;
 };
 
+void count_strips(std::uint64_t drawn, const std::uint64_t (&skipped)[3]);  // triangles that did not come by way of vertex() (gpu/crowd.inl)
+
 struct Context {
     std::uint64_t tex0, clamp, tex1, tex2, xyoffset, miptbp1, miptbp2, scissor, alpha, test, fba, frame, zbuf;
 };
