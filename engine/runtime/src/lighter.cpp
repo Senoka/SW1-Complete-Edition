@@ -667,7 +667,7 @@ void set_detail(int kind) { g_detail.store(std::clamp(kind, 0, 3), std::memory_o
 
 int eased() { return g_ease; }
 
-// A frame has 16.7 ms. The game runs slower when one of the threads needs more, so the detail goes down a step shortly before that, and up again
+// A frame has 16.7 ms. The game runs slower when one of the threads or the graphics card needs more, so the detail goes down a step shortly before that, and up again
 // once there is so much room that the fuller models fit as well. Each time that was wrong it waits longer before it tries again.
 void load(double busiest) {
     static const bool on = [] { const char *v = std::getenv("PS2_EASE"); return !v || *v != '0'; }();

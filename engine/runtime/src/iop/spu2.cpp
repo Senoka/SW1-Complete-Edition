@@ -713,6 +713,10 @@ void note_batch(const std::int32_t (&peak_pre)[2], std::int32_t peak_out) {
     bump(g_totals.batches);
 }
 
+// When each voice was keyed on since the last batch was made (IOP time + 1, 0 = not since then). Not part of a save state: a batch is two
+// thirds of a millisecond.
+std::uint64_t g_keyed_at[2][24] = {};
+
 void tick() {
     const cost::Timer time_it(cost::kSpuTick);
     std::int16_t out[kBatch * 2];
@@ -786,6 +790,7 @@ void tick() {
     g_chip_wav.write(out, kBatch);
     g_out_wav.write(out, kBatch);
     if (g_sink) g_sink(out, kBatch);
+    std::memset(g_keyed_at, 0, sizeof g_keyed_at);  // every voice's envelope is up to date again
     feed_input(0);
     feed_input(1);
     g_next_tick += kBatch * kCyclesPerSample;
@@ -802,6 +807,22 @@ void keep_ticking() {
 std::uint32_t set_hi(std::uint32_t address, std::uint32_t v) { return ((v & 0xFu) << 16) | (address & 0xFFFFu); }
 std::uint32_t set_lo(std::uint32_t address, std::uint32_t v) { return (address & 0xF0000u) | (v & 0xFFFFu); }
 
+// ENVX of a voice keyed on after the last batch: the chip's envelope starts to rise within a sample, ours only when the next 32 samples are
+// made. Koei's sound driver (KOEI_Sound_Driver, Samurai Warriors) waits 200 microseconds after a key on, and its watcher then takes a voice
+// that reads 0 for one that has ended and keys it off: a spoken line whose start fell badly was never heard. So the steps the chip would
+// have made by now are worked out here on copies; the batch still makes them itself. PS2_SPU2_ENVX_LATE=1 keeps the old way, to compare.
+std::int32_t envelope_now(const Core &k, unsigned voice) {
+    static const bool late = std::getenv("PS2_SPU2_ENVX_LATE") != nullptr;
+    const Voice &v = k.voices[voice];
+    const std::uint64_t keyed = g_keyed_at[&k - g_cores][voice];
+    if (!keyed || late) return v.env.level;
+    const std::uint64_t samples = std::min<std::uint64_t>((kernel::now() + 1 - keyed) / kCyclesPerSample, kBatch);
+    Phase phase = v.phase;
+    Envelope env = v.env;
+    for (std::uint64_t n = 0; n < samples && phase != kOff; ++n) step_envelope(phase, env, v.adsr1, phase_rate(v, phase));
+    return env.level;
+}
+
 std::uint32_t read_voice(Core &k, std::uint32_t off) {
     if (off < 0x180u) {
         const Voice &v = k.voices[off >> 4];
@@ -811,7 +832,7 @@ std::uint32_t read_voice(Core &k, std::uint32_t off) {
         case 0x4: return v.pitch;
         case 0x6: return v.adsr1;
         case 0x8: return v.adsr2;
-        case 0xA: return static_cast<std::uint32_t>(v.env.level);
+        case 0xA: return static_cast<std::uint32_t>(envelope_now(k, off >> 4));
         case 0xC: return static_cast<std::uint32_t>(v.vol[0].level);
         default: return static_cast<std::uint32_t>(v.vol[1].level);
         }
@@ -893,7 +914,10 @@ void key(Core &k, std::uint32_t mask, bool on) {
                          on ? "on" : "off", v.key_on ? 1 : 0, static_cast<int>(v.phase), v.env.level, v.end ? 1 : 0, v.ssa);
         if (on) {
             v.key_on = true;
-            if (!kon_late()) key_on(v);
+            if (!kon_late()) {
+                key_on(v);
+                g_keyed_at[&k - g_cores][i] = kernel::now() + 1;
+            }
         } else if (v.key_on) v.key_on = false;
         else if (v.phase != kOff) v.phase = kRelease;
         // for the problem report
@@ -1190,6 +1214,7 @@ namespace ps2::iop::spu2 {
 
 void state(ps2::state::Stream &s) {
     s.tag("spu2");
+    if (s.loading()) std::memset(g_keyed_at, 0, sizeof g_keyed_at);
     s.vec(g_ram);
     for (Core &k : g_cores) {
         s.pod(k.voices);

@@ -309,7 +309,7 @@ std::uint64_t read_patch_word(std::uint32_t address, std::uint8_t bytes) {
 std::atomic<int> g_wide_request{-1};             // -1 nothing asked, 0 off, 1 on
 std::vector<std::uint64_t> g_wide_original;      // per line of wide_patches: the word at boot, before any patch
 
-std::atomic<int> g_hud_size{100};
+std::atomic<int> g_hud_size{std::getenv("PS2_HUD_SIZE") ? std::clamp(std::atoi(std::getenv("PS2_HUD_SIZE")), 25, 100) : 100};  // (the variable: a test aid)
 constexpr std::uint32_t kHudOn = 0x000F3F08u;  // the HUD code's on/off word, one of the widescreen words when the game has that code
 
 // ---- The Graphics page (tools/graphics_code.py has the list of the words at kGraphics)
@@ -422,12 +422,12 @@ std::atomic<int> g_game_speed{-1};
 void watch_game_speed() {
     constexpr std::uint32_t kBattleClock = 0x00521438u;
     static std::uint32_t before = 0;
-    static int refreshes = 0, stood = 0, run = 0, steps = 0;
+    static int refreshes = 0, stood = 0, steps = 0;
     const std::uint32_t clock = ld32(kBattleClock), step = clock - before;
     before = clock;
     stood = step ? 0 : stood + 1;
     if (step > 8 || stood > 15) {  // another battle or a loaded state; paused, a menu, loading
-        refreshes = steps = run = 0;
+        refreshes = steps = 0;
         g_game_speed.store(-1);
         return;
     }
@@ -436,8 +436,7 @@ void watch_game_speed() {
     const int percent = std::min(100, steps * 100 / 60);
     refreshes = steps = 0;
     g_game_speed.store(percent);
-    if (percent < 95 && ++run <= 5) std::fprintf(stderr, "[speed] frame %llu: the game runs at %d %% (slow motion)\n", static_cast<unsigned long long>(g_frames), percent);
-    if (percent >= 95) run = 0;
+    pace_log::speed(frame_count(), percent);
 }
 
 void apply_patches(bool boot) {
@@ -1497,6 +1496,7 @@ int run() {
             std::fclose(f);
         }
     }
+    pace_log::summary();
     gs::stats();
     kernel::pace_report();
     unmapped_report();

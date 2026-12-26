@@ -9,15 +9,21 @@ bool on();
 bool tracing();                          // PS2_TRACE
 void thread(int which);                  // the calling thread is 0 the game's, 1 the vector units', 2 the drawing one
 void frame(unsigned long long number);   // the game's thread, once a frame
+void speed(unsigned long long number, int percent);  // the game's thread, once a second of battle, before that frame's frame(): how fast the game went
+void summary();                          // at the end: the battles' speed in a few lines
 
 // What the drawing thread is held up by.
-enum Part { kReadBack, kAcquire, kPresent, kSubmit, kDrain, kPoll, kFinish, kWrite, kUpscaler, kPeople, kShaders, kParts };
+enum Part { kReadBack, kAcquire, kPresent, kSubmit, kDrain, kPoll, kFinish, kWrite, kUpscaler, kPeople, kShaders,
+            kCard, kCardShown,      // the card's own time for one lot of drawing (now and then), and for one that ends with a picture on the screen;
+            kHanded, kHandedShown,  // how many of each were handed over
+            kDisc,           // the game's discs on this PC's drive
+            kParts };
 void add(Part part, std::uint64_t ns);
 struct Span {
     Part part;
     bool active;
     std::chrono::steady_clock::time_point from;
-    explicit Span(Part p, bool wanted = true) : part(p), active(wanted && tracing()) {
+    explicit Span(Part p, bool wanted = true) : part(p), active(wanted) {
         if (active) from = std::chrono::steady_clock::now();
     }
     Span(const Span &) = delete;

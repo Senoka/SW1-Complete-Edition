@@ -25,6 +25,7 @@
 
 namespace ps2::effects { std::uint32_t mark(std::uint32_t kind); }  // effects.cpp
 namespace ps2::camera { std::uint32_t call(std::uint32_t kind, std::uint32_t a, std::uint32_t b, std::uint32_t c); }  // camera.cpp
+namespace ps2::hud { std::uint32_t call(std::uint32_t kind, std::uint32_t a, std::uint32_t b, std::uint32_t c, std::uint32_t d); }  // hud_place.cpp
 namespace ps2::options_page { std::uint32_t calls(std::uint32_t s, std::uint32_t kind); }  // options_page.cpp
 
 namespace ps2::kernel {
@@ -1492,6 +1493,7 @@ void handle_syscall(Cpu &c, std::uint32_t pc) {
     case 0xA0: ret(c, static_cast<std::int32_t>(options_page::calls(arg(c, 0), arg(c, 1)))); break;  // ours: tools/graphics_code.py
     case 0xA1: case 0xA2: case 0xA3: ps2::effects::mark(n - 0xA1u); break;  // ours: tools/graphics_code.py, effects_section
     case 0xA4: case 0xA5: case 0xA6: ret(c, static_cast<std::int32_t>(ps2::camera::call(n - 0xA4u, arg(c, 0), arg(c, 1), arg(c, 2)))); break;  // ours: tools/graphics_code.py, camera_section
+    case 0xA7: case 0xA8: ret(c, static_cast<std::int32_t>(ps2::hud::call(n - 0xA7u, arg(c, 0), arg(c, 1), arg(c, 2), arg(c, 3)))); break;  // ours: tools/graphics_code.py, hud_section
     default:
         std::fprintf(stderr, "[sys] unhandled syscall 0x%02X from 0x%08X\n", n, pc);
         ret(c, 0);

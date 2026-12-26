@@ -4172,6 +4172,8 @@ void submit(WGPUTextureView present_view = nullptr) {
         upload_data();
         wt::write(g_queue, g_params, 0, g_param_records.data(), g_param_records.size() * kParamStride);
     }
+    static bool timed_shown = false;  // the lot timed last put a picture on the screen (pace_log.hpp, kCard)
+    static int untimed = 0;
     if (g_query_ready) {
         wt::Scope s(wt::kCopy);
         const void *mapped = wgpuBufferGetConstMappedRange(g_query_read, 0, 16);
@@ -4180,15 +4182,15 @@ void submit(WGPUTextureView present_view = nullptr) {
             std::memcpy(t, mapped, sizeof t);
             if (t[1] > t[0]) {
                 g_measured_ns += t[1] - t[0];
+                pace_log::add(timed_shown ? pace_log::kCardShown : pace_log::kCard, t[1] - t[0]);
                 ++g_measured;
             }
         }
         wgpuBufferUnmap(g_query_read);
         g_query_ready = g_query_pending = false;
     }
-    const bool measure = g_timestamps && !g_query_pending
-        && !card_work
-        ;
+    const bool measure = g_timestamps && !g_query_pending && !card_work && ((present_view != nullptr) != timed_shown || ++untimed > 4);
+    if (measure) timed_shown = present_view != nullptr, untimed = 0;
     if (wt::g_on) ++wt::g_submits;
     WGPUCommandEncoder enc;
     {
@@ -4206,11 +4208,13 @@ void submit(WGPUTextureView present_view = nullptr) {
     if (!card_work) {
         wt::Scope s(wt::kBeginPass);
         pass = wgpuCommandEncoderBeginComputePass(enc, &cd);
+        writes.beginningOfPassWriteIndex = WGPU_QUERY_SET_INDEX_UNDEFINED;  // a later pass only moves the end
     }
     Pipeline current = kPipelines;
     bool current_mip = false, current_strips = false;  // a batch kept per strip runs another program (g_raster_strips)
     ++g_submits;
     ++g_total_passes;
+    pace_log::add(present_view ? pace_log::kHandedShown : pace_log::kHanded, 0);
     static const unsigned skip = [] {  // PS2_GPU_SKIP=raster,snapshot: leave these kinds of work out (the picture is wrong; only to see what they cost)
         unsigned mask = 0;
         const std::string list = os::env("PS2_GPU_SKIP");
@@ -6992,6 +6996,7 @@ std::uint32_t display_params(const DisplaySource &src, std::uint32_t scratch_at)
 }
 
 std::uint32_t scale() { return g_scale; }
+std::uint32_t surface_size() { return g_surface_width << 16 | (g_surface_height & 0xFFFFu); }
 
 void set_scale(std::uint32_t new_scale) {
     new_scale = std::clamp<std::uint32_t>(new_scale, 1u, 4u);

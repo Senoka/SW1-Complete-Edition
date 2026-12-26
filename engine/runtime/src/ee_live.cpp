@@ -57,6 +57,8 @@ extern const char kLiveHdrCpu[], kLiveHdrFpu[], kLiveHdrVu[], kLiveHdrMemory[], 
 namespace lb = ::ps2::live;
 namespace fs = std::filesystem;
 
+namespace ps2 { std::string why_not_covered(std::uint32_t base, std::uint32_t size); }  // dispatch.cpp
+
 namespace ps2::ee::live {
 
 namespace {
@@ -1784,6 +1786,7 @@ bool start_background(Watch &w, std::uint32_t base, std::uint32_t extent) {
     job->quick = g->two_step;
     ++w.jobs;
     g->started.push_back({base, extent, units});
+    say("window 0x%08X (image %s, %u KiB) is not what the build has: %s", base, job->name.c_str(), extent / 1024, ps2::why_not_covered(base, extent).c_str());
     if (g->verbose) say("window 0x%08X settled (%u KiB, image %s): translating it in the background while the game goes on", base, extent / 1024, job->name.c_str());
     enqueue(job);
     return true;

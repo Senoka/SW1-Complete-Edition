@@ -120,6 +120,7 @@ else()
         recomp/r5900.cpp
         runtime/src/system.cpp
         runtime/src/kernel.cpp
+        runtime/src/hud_place.cpp
         runtime/src/camera.cpp
         runtime/src/effects.cpp
         runtime/src/lighter.cpp

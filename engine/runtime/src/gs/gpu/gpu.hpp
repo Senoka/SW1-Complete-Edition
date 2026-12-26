@@ -59,6 +59,7 @@ void resize_surface(std::uint32_t width, std::uint32_t height);
 bool has_surface();
 bool present(const DisplaySource &src);
 std::uint32_t scale();
+std::uint32_t surface_size();  // the window's picture: width << 16 | height, 0 without a window
 void set_scale(std::uint32_t s);
 double busy_ms();
 void stats();

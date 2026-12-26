@@ -2,6 +2,7 @@
 #include "ps2/disc_bundle.hpp"
 #include "ps2/hitch.hpp"
 #include "ps2/os.hpp"
+#include "ps2/pace_log.hpp"
 #include "disc_folder.hpp"
 #include "load_stats.hpp"
 
@@ -209,6 +210,7 @@ bool is_open() { return static_cast<bool>(g_reader); }
 bool read(std::uint32_t sector, std::uint32_t count, void *out) {
     if (!g_reader) return false;
     const cost::Timer time_it(cost::kDisc);
+    const pace_log::Span span(pace_log::kDisc);
     const std::size_t want = static_cast<std::size_t>(count) * kSector;
     if (cost::on()) cost::g_disc_bytes += want;
     const auto started = hitch::on() ? hitch::Clock::now() : hitch::Clock::time_point{};

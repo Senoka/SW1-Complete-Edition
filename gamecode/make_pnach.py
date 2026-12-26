@@ -62,13 +62,13 @@ for line in sections[HUD]:
         line = 'patch=1,EE,%08X,word,00000000' % HUD_ON
         # off in the file, and never written by the plain list: see build.sh
     hud.append(line)
-section('Display\\Natural-scale HUD', hud)
 
 # The crowd: what the GRAPHICS page of the Options menu steers (graphics_code.py). Squads stay the game's own size until the player picks another.
 # The user wants no gameplay mods for now, so eight bodyguards are only built when asked: SW_CROWD=onscreen,field,squads,guards.
 # field: room for 224 people in a battle (more_people.py), used only when the player picks more than 128 on screen.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import graphics_code
+section('Display\\Natural-scale HUD', graphics_code.hud_section(hud))
 ON_SCREEN = os.environ.get('SW_ON_SCREEN', '128')
 section('Display\\Graphics menu', graphics_code.settings_section() + graphics_code.options_section() + graphics_code.effects_section())
 section('Start\\Straight to the title menu', graphics_code.start_section())

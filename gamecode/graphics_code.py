@@ -271,3 +271,26 @@ def turn_section():
             'stick', j(0x0014DDB8), NOP,
             'game', lw(A1, 0x1D0, S1), j(0x0014DBC8), lw(A0, 4, A1)]
     return place(at, assemble(at, code)) + [word(0x0014DBC0, j(at)), word(0x0014DBC4, NOP)]
+
+
+# The routines behind the wrappers whose place was guessed from the middle of what they had drawn; each wrapper names its mode twice, 16 bytes apart.
+HUD_PARTS = {0x000F141C: 1, 0x000F15CC: 2, 0x000F177C: 3, 0x000F1854: 4, 0x000F192C: 5, 0x000F1A04: 6, 0x000F1ADC: 7, 0x000F1BB4: 8}
+
+
+def hud_section(lines):
+    """The natural-scale HUD in widescreen (the user's patch, lines: its pnach lines). Its wrappers around the routines that draw the HUD, its settings and
+    what it does at the end of a frame (0F0724) stay; the two routines that move what was drawn (0F0000 for the main list, 0F0388 for the layers) are
+    system calls 0xA7 and 0xA8 now (runtime/hud_place.cpp). The parts have a number there, in the mode word from bit 8 on."""
+    SYSCALL, A3 = 0x0000000C, 7
+    out = []
+    for line in lines:
+        at, value = int(line.split(',')[2], 16), int(line.split(',')[4], 16)
+        if 0x000F0000 <= at < 0x000F0724 or 0x000F0760 <= at < 0x000F1008:
+            continue
+        for first, number in HUD_PARTS.items():
+            if at in (first, first + 0x10):
+                assert value & 0xFFFFFF0F == 0x2405000B, line
+                line = word(at, value | number << 8)
+        out.append(line)
+    return out + (place(0x000F0000, [addu(A3, SP, 0), addiu(V1, 0, 0xA7), SYSCALL, JR_RA, NOP]) +
+                  place(0x000F0388, [addu(A3, SP, 0), addiu(V1, 0, 0xA8), SYSCALL, JR_RA, NOP]))

@@ -686,6 +686,11 @@ static void log_start_lines(int argc, char **argv) {
     std::string line;
     for (int i = 0; i < argc; ++i) line += (i ? " " : "") + for_log(short_path(argv[i]));
     std::fprintf(stderr, "[run] started with: %s\n", line.c_str());
+    if (std::FILE *made = std::fopen("made.txt", "r")) {  // beside the program (packaging/make_release.py): which version this is
+        char text[160] = {};
+        if (std::fgets(text, sizeof text, made)) std::fprintf(stderr, "[run] %s%s", text, std::strchr(text, '\n') ? "" : "\n");
+        std::fclose(made);
+    }
     for (const std::string &switches : g_switch_lines) std::fprintf(stderr, "%s\n", switches.c_str());
     line.clear();
     for (const auto &[name, value] : ps2_environment()) line += (line.empty() ? "" : " ") + name + "=" + for_log(short_path(value));

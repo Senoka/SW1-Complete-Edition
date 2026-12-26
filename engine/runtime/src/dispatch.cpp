@@ -379,6 +379,19 @@ bool window_covered(std::uint32_t base, std::uint32_t size) {
     return part_covered(base, base + size);
 }
 
+std::string module_report(std::uint32_t pc);
+
+// The first place in the range with code that neither the program nor a module in place has, and what the modules there say.
+std::string why_not_covered(std::uint32_t base, std::uint32_t size) {
+    for (std::uint32_t pc = base; pc < base + size; pc += 4) {
+        if (ld32(pc) != 0x03E00008u || part_covered(pc, pc + 4)) continue;
+        char text[40];
+        std::snprintf(text, sizeof text, "a return at 0x%08X; ", pc);
+        return text + module_report(pc);
+    }
+    return "nothing found";
+}
+
 std::string module_report(std::uint32_t pc) {
     std::size_t covering = 0, changed = 0;
     std::string example;
