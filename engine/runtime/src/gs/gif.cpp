@@ -404,6 +404,12 @@ void reset() {
     render_reset();
 }
 
+void readers(Readers &r, bool keep) {
+    static_assert(sizeof g_paths <= sizeof r.data);
+    if (keep) std::memcpy(r.data, g_paths, sizeof g_paths);
+    else std::memcpy(g_paths, r.data, sizeof g_paths);
+}
+
 void render_reset() {
     for (Path &p : g_paths) p = Path{};
 }

@@ -50,6 +50,8 @@ bool trip_supported();
 void trip_save(std::uint32_t slot, std::uint32_t offset, std::uint32_t bytes);
 bool trip_restore(std::uint32_t slot, std::uint32_t offset, std::uint32_t bytes);
 void trip_read(std::uint32_t slot, std::uint32_t bytes, std::uint8_t *out);
+void keep_memory(int slot, std::uint32_t offset, std::uint32_t bytes);  // 0, 1
+bool put_memory(int slot, std::uint32_t offset, std::uint32_t bytes);   // false: nothing kept, or at another resolution
 void read_state(std::vector<std::uint32_t> &vram, std::uint32_t &scale, std::vector<std::uint32_t> &clut);
 void write_state(const std::vector<std::uint32_t> &vram, std::uint32_t scale, const std::vector<std::uint32_t> &clut);
 bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height);

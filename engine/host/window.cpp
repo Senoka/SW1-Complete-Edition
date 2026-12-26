@@ -3,6 +3,7 @@
 #include "stick_map.hpp"
 
 #include "ps2/system.hpp"
+#include "ps2/between.hpp"
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -135,6 +136,42 @@ bool compositor_timing(std::uint64_t &vblank, std::uint64_t &period) {
 #endif
 }
 
+// The performance counter as the runtime's steady clock has it (ns).
+std::uint64_t steady_ns(std::uint64_t ticks) {
+    static const double tick = 1e9 / static_cast<double>(SDL_GetPerformanceFrequency());
+    if (!ticks) return 0;
+    const auto away = static_cast<std::int64_t>(ticks - SDL_GetPerformanceCounter());
+    const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    return static_cast<std::uint64_t>(static_cast<std::int64_t>(now) + static_cast<std::int64_t>(static_cast<double>(away) * tick));
+}
+bool screen_timing(std::uint64_t &vblank, std::uint64_t &period) {
+    if (!compositor_timing(vblank, period) || !vblank) return false;
+    period = static_cast<std::uint64_t>(static_cast<double>(period) * 1e9 / static_cast<double>(SDL_GetPerformanceFrequency()) + 0.5);
+    vblank = steady_ns(vblank);
+    return true;
+}
+void tell_between(double hz, std::uint64_t follows) {
+    // PS2_SCREEN_HZ=<n> (tests, with pictures that do not wait): as if the screen showed that many
+    static const double as_if = std::atof(ps2::os::env("PS2_SCREEN_HZ").c_str());
+    ps2::between::Screen s;
+    s.hz = hz, s.timing = screen_timing;
+    s.follows = static_cast<std::uint64_t>(static_cast<double>(follows) * 1e9 / static_cast<double>(SDL_GetPerformanceFrequency()) + 0.5);
+    if (as_if > 0) {
+        s.hz = as_if, s.pretended = true;
+        s.timing = [](std::uint64_t &vblank, std::uint64_t &period) {
+            period = static_cast<std::uint64_t>(1e9 / as_if), vblank = steady_ns(SDL_GetPerformanceCounter()) / period * period;
+            return true;
+        };
+        if (std::fabs(as_if / 60.0 - std::round(as_if / 60.0)) > 0.01) s.follows = 0;
+        else s.timing = [](std::uint64_t &vblank, std::uint64_t &period) {  // this screen's own refresh, shared out
+            if (!screen_timing(vblank, period)) return false;
+            period = static_cast<std::uint64_t>(static_cast<double>(period) * std::max(1.0, std::round(1e9 / static_cast<double>(period) / 60.0)) * 60.0 / as_if);
+            return true;
+        };
+    }
+    ps2::between::screen(s);
+}
+
 // On the window's thread at start and once a second (the window may move to another screen, or the screen change mode).
 void update_display_clock() {
     double hz = 0.0;
@@ -153,6 +190,7 @@ void update_display_clock() {
     }
     if (hz == 0.0) hz = mode_hz;
     g_screen_hz = hz;
+    tell_between(hz, period);
     const std::uint64_t before = g_frame_period.exchange(period, std::memory_order_relaxed);
     static double logged = -1.0;
     if ((before != 0) == (period != 0) && std::fabs(logged - hz) < 0.05) return;
@@ -239,7 +277,7 @@ void note_picture() {
     const double refreshes = std::round(static_cast<double>(static_cast<std::int64_t>(vblank - zero)) / static_cast<double>(period));
     const std::int64_t at = static_cast<std::int64_t>(refreshes + std::floor(static_cast<double>(static_cast<std::int64_t>(SDL_GetPerformanceCounter() - vblank)) / static_cast<double>(period)));
     const std::uint64_t follow = g_frame_period.load(std::memory_order_relaxed);
-    const std::int64_t want = follow ? static_cast<std::int64_t>((follow + period / 2) / period) : 1;
+    const std::int64_t want = follow && !ps2::between::rate() ? static_cast<std::int64_t>((follow + period / 2) / period) : 1;
     if (last >= 0) {
         if (at - last > want) none += static_cast<int>(at - last - want);
         if (at - last < want) ++two;
@@ -1842,7 +1880,9 @@ void save_game_menu_settings() {
     save("center_camera", had.center_camera, now.center_camera, g_keys.center_camera);
     save("upscaling", had.upscaling, now.upscaling, g_keys.upscaling);
     save("v_sync", had.v_sync, now.v_sync, g_keys.v_sync);
+    save("fps_unlock", had.fps_unlock, now.fps_unlock, g_keys.fps_unlock);
     save("buttons", had.buttons, now.buttons, g_keys.buttons);
+    save("right_stick", had.right_stick, now.right_stick, g_keys.right_stick);
     save("soldier_detail", had.soldier_detail, now.soldier_detail, g_keys.soldier_detail);
     if (const bool on = ps2::widescreen_wanted(); on != wide) {
         wide = on;
@@ -1876,7 +1916,8 @@ void show_speed() {
         cpu_start = process_cpu_seconds();
         gpu_start = ps2::gpu_busy_ms();
     }
-    ++frames;
+    static std::uint64_t own = 0;
+    ++frames, own += !ps2::between::part();
     const double seconds = static_cast<double>(now - start) / static_cast<double>(SDL_GetPerformanceFrequency());
     if (seconds < 1.0) return;
     update_display_clock();
@@ -1889,10 +1930,10 @@ void show_speed() {
                   (cpu - cpu_start) / seconds * 100.0, (gpu - gpu_start) / (seconds * 10.0), resident_mb(), queued, stretched);
     g_speed_title = title;
     if (const int speed = ps2::game_speed(); speed >= 0)  // steps a refresh times refreshes a second
-        g_speed_title += "  game speed " + std::to_string(std::min(100, static_cast<int>(speed * std::min(1.0, static_cast<double>(frames) / seconds / 60.0) + 0.6))) + "%";
+        g_speed_title += "  game speed " + std::to_string(std::min(100, static_cast<int>(speed * std::min(1.0, static_cast<double>(own) / seconds / 60.0) + 0.6))) + "%";
     refresh_title();
     start = now;
-    frames = 0;
+    frames = own = 0;
     cpu_start = cpu;
     gpu_start = gpu;
 }
@@ -2257,7 +2298,17 @@ bool open_window(bool fullscreen) {
         if (g_keys.center_camera > 0) s.center_camera = 1;
         if (g_keys.upscaling > 0) s.upscaling = g_keys.upscaling;
         if (g_keys.v_sync == 0) s.v_sync = 0;
+        if (g_keys.fps_unlock > 0) s.fps_unlock = 1;
         if (g_keys.buttons > 0) s.buttons = g_keys.buttons;
+        if (g_keys.right_stick > 0) s.right_stick = g_keys.right_stick;
+        if (g_keys.card_drawing == 0) {
+            std::fprintf(stderr, "[card] off: keys.ini\n");
+#ifdef _WIN32
+            _putenv_s("PS2_CARD", "0");
+#else
+            setenv("PS2_CARD", "0", 1);
+#endif
+        }
         if (g_keys.soldier_detail > 0) s.soldier_detail = g_keys.soldier_detail;
         ps2::set_graphics_settings(s);
         ps2::effects::set(g_keys.effects);
@@ -2505,6 +2556,7 @@ int run_window(const std::function<int()> &emulate) {
     }
     ps2::g_options.on_vblank = [] {
         const auto t0 = WaitLog::Clock::now();
+        ps2::between::frame_started(no_limit() ? 0 : steady_ns(g_last));
         ps2::post_present();
         const auto t1 = WaitLog::Clock::now();
         pace();

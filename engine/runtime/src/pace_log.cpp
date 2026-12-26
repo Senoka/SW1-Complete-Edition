@@ -8,6 +8,7 @@
 // The threads' own times come from their cycle counters: they do not depend on what else runs on the PC, unlike the waits.
 #include "ps2/pace_log.hpp"
 #include "ps2/effects.hpp"
+#include "ps2/between.hpp"
 #include "ps2/lighter.hpp"
 #include "ps2/memory.hpp"
 #include "ps2/system.hpp"
@@ -247,9 +248,9 @@ void speed(unsigned long long number, int percent) {
         const GraphicsSettings s = graphics_settings();
         const std::uint32_t window = gs::gpu::surface_size();
         say(":", c, 1);
-        std::fprintf(stderr, " | %ux, window %u x %u, upscaling %d, effects %d, on_screen %d, squad_size %d, soldier_detail %d (now %d), view %d, soldiers %d", gs::gpu::scale(),
+        std::fprintf(stderr, " | %ux, window %u x %u, upscaling %d, effects %d, on_screen %d, squad_size %d, soldier_detail %d (now %d), view %d, soldiers %d, fps unlock %d (%.1f a frame)", gs::gpu::scale(),
                      window >> 16, window & 0xFFFFu, s.upscaling, effects::preset_of(effects::get()), s.on_screen, s.squad_size, s.soldier_detail,
-                     std::max(s.soldier_detail, lighter::eased()), s.view_distance, s.soldier_distance);
+                     std::max(s.soldier_detail, lighter::eased()), s.view_distance, s.soldier_distance, s.fps_unlock, between::pictures());
     }
     std::fprintf(stderr, "\n");
 }
@@ -269,7 +270,7 @@ void frame(unsigned long long number) {
         double busiest = 0;
         for (int i = 0; i < 3; ++i) {
             const double t = milliseconds(g_threads[i]);
-            busiest = std::max(busiest, t - was[i]);
+            busiest = std::max(busiest, (t - was[i]) / (i == 2 ? between::pictures() : 1.0f));  // (the ones between are given up first, by themselves)
             was[i] = t;
         }
         // The graphics card is no thread: a weak one holds the game up while all three wait for it. Simpler soldiers save it a quarter of its time as
@@ -279,7 +280,7 @@ void frame(unsigned long long number) {
         if (then.number == number - 12) {
             const double took = (now.ms - then.ms) / 12, held = (now.held - then.held) / 12;
             const bool late = took > 17.4;
-            double card = card_ms(then, now);
+            double card = card_ms(then, now) / between::pictures();
             if (late && held > 3) card = std::max(card, took);
             busiest = std::max(busiest, late ? card : std::min(card, 15.0));
         }

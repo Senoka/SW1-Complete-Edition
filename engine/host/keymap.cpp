@@ -338,6 +338,25 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
             else (name == "upscaling" ? config.upscaling : name == "vsync" ? config.v_sync : config.buttons) = n;
             continue;
         }
+        if (name == "fpsunlock") {
+            const std::string v = squash(value);
+            if (v != "on" && v != "off" && v != "0" && v != "1") bad("fps_unlock is on or off: ignored");
+            else config.fps_unlock = v == "on" || v == "1";
+            continue;
+        }
+        if (name == "rightstick") {
+            const std::string v = squash(value);
+            const int n = v == "off" ? 0 : v == "slow" ? 1 : v == "normal" || v == "on" ? 2 : v == "fast" ? 3 : v.size() == 1 && v[0] >= '0' && v[0] <= '3' ? v[0] - '0' : -1;
+            if (n < 0) bad("right_stick is off, slow, normal or fast: ignored");
+            else config.right_stick = n;
+            continue;
+        }
+        if (name == "carddrawing") {  // off: no triangles by the card's own hardware (card.inl)
+            const std::string v = squash(value);
+            if (v != "on" && v != "off" && v != "0" && v != "1") bad("card_drawing is on or off: ignored");
+            else config.card_drawing = v == "on" || v == "1";
+            continue;
+        }
         if (name == "soldierdetail") {
             const std::string v = squash(value);
             const int n = v == "ultra" ? 0 : v == "high" ? 1 : v == "medium" ? 2 : v == "low" ? 3 : v.size() == 1 && v[0] >= '0' && v[0] <= '3' ? v[0] - '0' : -1;

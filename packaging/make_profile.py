@@ -21,12 +21,14 @@ GAME = [
     ('Squad Size', 'squad_size', [('Original', 'original'), ('10', 10), ('20', 20)], 'Soldiers in each squad, from the next battle on.', None),
     ('Skip Castles', 'skip_castles', STEPS[1], 'On: a stage is won once its battlefield is. The castle after it is left out and counts as done.', None),
     ('Turn Lock', 'turn_lock', [('On', 1), ('Off', 0)], 'Off: your attacks go where you point the stick, for the whole swing.', None),
-    ('Center Camera', 'center_camera', STEPS[1], 'On: L1 turns the camera behind you whatever you do, not only while you stand and guard.', None)]
+    ('Center Camera', 'center_camera', STEPS[1], 'On: L1 turns the camera behind you whatever you do, not only while you stand and guard.', None),
+    ('Right Stick Camera', 'right_stick', [('Off', 'off'), ('Slow', 'slow'), ('Normal', 'normal'), ('Fast', 'fast')], 'The right stick moves the camera around you.', None)]
 PICTURE = [
     ('Picture Shape', 'widescreen', [('16:9', 'on'), ('4:3', 'off')], '16:9 shows more at the sides. Nothing is stretched.', None),
     ('Resolution', 'scale', [('480p, as on PlayStation 2', 1), ('720p', 2), ('1080p', 3), ('4K', 4)], 'Sharpness of the picture.', None),
     ('Upscaling', 'upscaling', [('Off', 'off'), ('FSR', 'fsr'), ('DLSS', 'dlss')], 'Draws battles as fine as your screen, without jagged edges. DLSS 4.5 needs a GeForce RTX card, FSR any card with Direct3D 12.', None),
     ('V-Sync', 'v_sync', [('On', 'on'), ('Off', 'off')], 'On: no torn pictures. Off: a little quicker.', None),
+    ('FPS Unlock', 'fps_unlock', STEPS[1], 'On: more pictures than the game\'s own 60 a second, as many as your screen shows. The game keeps its speed.', None),
     ('Buttons', 'buttons', [('The controller you use', 'auto'), ('PlayStation', 'playstation'), ('Xbox', 'xbox')], 'Which controller\'s buttons the game shows.', None),
     ('Field of View', 'field_of_view', [('Original', 30)] + [('%d degrees' % n, v) for n, v in ((61, 34), (67, 38), (74, 44), (81, 48), (88, 54), (95, 60))], 'How wide you see in battle, from side to side in 16:9. The original is 54 degrees.', None),
     ('Camera Height', 'camera_height', [('Original', 0), ('A little higher', 9), ('Higher', 18), ('High', 30), ('Highest', 45)], 'How high the camera is in battle.', None),

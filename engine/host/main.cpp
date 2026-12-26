@@ -5,6 +5,7 @@
 #include "ps2/hide_home.hpp"
 #include "ps2/os.hpp"
 #include "ps2/system.hpp"
+#include "ps2/between.hpp"
 #include "ps2/ee_live.hpp"
 #include "ps2/iop_live.hpp"
 #include "ps2/vu_live.hpp"
@@ -735,7 +736,8 @@ static int run_threads_headless(const std::function<int()> &emulate) {
     const std::function<void(const std::uint32_t *, std::uint32_t, std::uint32_t)> none, save = [&](const std::uint32_t *rgba, std::uint32_t width, std::uint32_t height) {
         if (!ps2::frame_capture_requested(ps2::picture_frame())) return;
         char name[48];
-        std::snprintf(name, sizeof name, "/frame_%05u.ppm", ps2::picture_frame());
+        if (const int part = ps2::between::part()) std::snprintf(name, sizeof name, "/frame_%05u_%d.ppm", ps2::picture_frame() - 1, part);  // between that one and the next
+        else std::snprintf(name, sizeof name, "/frame_%05u.ppm", ps2::picture_frame());
         if (std::FILE *f = ps2::os::open(pictures + name, "wb")) {
             std::fprintf(f, "P6\n%u %u\n255\n", width, height);
             for (std::uint32_t i = 0; i < width * height; ++i) {
@@ -769,7 +771,7 @@ const int ps2run_compiled_for_fma = 0;
 static void graphics_from_environment() {
     const char *text = std::getenv("PS2_GRAPHICS");
     ps2::GraphicsSettings s;
-    if (text && std::sscanf(text, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", &s.view_distance, &s.soldier_distance, &s.on_screen, &s.squad_size, &s.skip_castles, &s.field_of_view, &s.camera_height, &s.turn_lock, &s.center_camera, &s.upscaling, &s.v_sync, &s.buttons) >= 4) ps2::set_graphics_settings(s);
+    if (text && std::sscanf(text, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", &s.view_distance, &s.soldier_distance, &s.on_screen, &s.squad_size, &s.skip_castles, &s.field_of_view, &s.camera_height, &s.turn_lock, &s.center_camera, &s.upscaling, &s.v_sync, &s.buttons, &s.right_stick, &s.fps_unlock) >= 4) ps2::set_graphics_settings(s);
 }
 
 int main(int argc, char **argv) {
@@ -781,6 +783,11 @@ int main(int argc, char **argv) {
     crash::install(after_crash);
     // The setup calls this at its end, once for each resolution (PS2_SCALE): the graphics card's driver then has every shader when the game is first played.
     if (argc == 2 && !std::strcmp(argv[1], "--prepare-shaders")) {
+#ifdef _WIN32
+        _putenv_s("PS2_CARD_FINISH", "1");
+#else
+        setenv("PS2_CARD_FINISH", "1", 1);
+#endif
         ps2::init_graphics();
         std::fflush(nullptr);
         std::_Exit(0);

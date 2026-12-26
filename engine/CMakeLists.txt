@@ -354,6 +354,15 @@ if(EMSCRIPTEN OR EXISTS "${PS2_WGPU_DIR}/lib/libwgpu_native.a")
     add_custom_command(OUTPUT "${PS2_FX_WGSL}"
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/runtime/src/gs/gpu/fx.wgsl -DOUT=${PS2_FX_WGSL} -DNAME=kFxShader -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
         DEPENDS runtime/src/gs/gpu/fx.wgsl cmake/embed.cmake VERBATIM)
+    add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/card_wgsl.cpp"
+        COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/runtime/src/gs/gpu/card.wgsl -DOUT=${CMAKE_BINARY_DIR}/card_wgsl.cpp -DNAME=kCardShader -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
+        DEPENDS runtime/src/gs/gpu/card.wgsl cmake/embed.cmake VERBATIM)
+    add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/card_store_wgsl.cpp"
+        COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/runtime/src/gs/gpu/card_store.wgsl -DOUT=${CMAKE_BINARY_DIR}/card_store_wgsl.cpp -DNAME=kCardStoreShader -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
+        DEPENDS runtime/src/gs/gpu/card_store.wgsl cmake/embed.cmake VERBATIM)
+    add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/card_unpack_wgsl.cpp"
+        COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/runtime/src/gs/gpu/card_unpack.wgsl -DOUT=${CMAKE_BINARY_DIR}/card_unpack_wgsl.cpp -DNAME=kCardUnpackShader -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
+        DEPENDS runtime/src/gs/gpu/card_unpack.wgsl cmake/embed.cmake VERBATIM)
     set(PS2_BLIT_WGSL "${CMAKE_BINARY_DIR}/blit_wgsl.cpp")
     add_custom_command(OUTPUT "${PS2_BLIT_WGSL}"
         COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR}/runtime/src/gs/gpu/blit.wgsl -DOUT=${PS2_BLIT_WGSL} -DNAME=kBlitShader -P ${CMAKE_SOURCE_DIR}/cmake/embed.cmake
@@ -377,7 +386,7 @@ if(EMSCRIPTEN OR EXISTS "${PS2_WGPU_DIR}/lib/libwgpu_native.a")
         list(APPEND PS2_HW_SOURCES "${PS2_HW_WGSL}" "${PS2_HW_SYNC_WGSL}" "${PS2_CACHE_WGSL}")
     endif()
     if(NOT PS2_PREBUILT)
-        target_sources(ps2runtime PRIVATE runtime/src/gs/gpu/gpu.cpp runtime/src/gs/gpu/tiles.cpp "${PS2_GS_WGSL}" "${PS2_FX_WGSL}" "${PS2_BLIT_WGSL}" ${PS2_HW_SOURCES})
+        target_sources(ps2runtime PRIVATE runtime/src/gs/gpu/gpu.cpp runtime/src/gs/gpu/tiles.cpp "${PS2_GS_WGSL}" "${CMAKE_BINARY_DIR}/card_wgsl.cpp" "${CMAKE_BINARY_DIR}/card_store_wgsl.cpp" "${CMAKE_BINARY_DIR}/card_unpack_wgsl.cpp" "${PS2_FX_WGSL}" "${PS2_BLIT_WGSL}" ${PS2_HW_SOURCES})
     endif()
     target_compile_definitions(ps2runtime ${PS2_API} PS2_GPU)
     if(EMSCRIPTEN)

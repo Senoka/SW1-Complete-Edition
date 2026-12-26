@@ -16,7 +16,7 @@ translated to C++ on your PC and compiled there, from your own discs.
 
 ## How to install
 
-### [Download the newest version](../../releases/latest) (about 100 MB)
+### [Download the newest version](../../releases/latest) (about 150 MB)
 
 Take the file that ends in **Windows-x64.zip**. Everything the setup needs is in it; it does not use the internet.
 
@@ -51,6 +51,8 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **Picture:** true 16:9, up to 4K, more view distance, a wider field of view, a higher camera, three HUD sizes.
 - **UPSCALING:** NVIDIA DLSS 4.5 (GeForce RTX cards) or AMD FSR (any card with Direct3D 12) draw battles as fine as your screen, without jagged edges, whatever
   RESOLUTION says. The gauges and texts stay as they are.
+- **FPS UNLOCK:** the game moves in 60 steps a second. On: it draws the pictures between them too, as many as your screen shows (75, 120, 144, 240). Everything
+  keeps its speed. A PC that cannot make them all makes fewer. A screen of 60 shows more only without V SYNC.
 - **V SYNC** on or off, and **ANTI ALIASING** (FXAA or TAA, on the second page).
 - **BUTTONS:** the game shows the buttons of an Xbox or a PlayStation controller, by itself the one you use.
 - **Effects:** 21 of them on a second page (L1 or R1, LB or RB): shadows, lighting, metal, skin and hair, sun shafts, glow, depth of field, weather and more. All off
@@ -58,6 +60,7 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **SKIP CASTLES:** a stage that goes on inside a castle is won with its battlefield half, and counts as done.
 - **TURN LOCK:** off lets you turn your attacks for the whole swing.
 - **CENTER CAMERA:** L1 turns the camera behind you at any time.
+- **RIGHT STICK:** moves the camera around you, slow, normal or fast. Off as in the original.
 
 ## Keys
 
@@ -75,6 +78,8 @@ A game controller works at once. On the keyboard: **W A S D** moves, the mouse b
 - **Windows blocks it and offers no *Run anyway*:** that is Smart App Control of Windows 11, which refuses every program without a paid
   signature, so also the one your PC has just made.
 - **It is slow on an older PC:** lower *Troop Detail*, *Soldiers*, *Resolution* and the effects on the GRAPHICS pages.
+- **People, ground or texts look wrong since 1.2.4:** close the game, write `card_drawing = off` as a line of its own into
+  `recompdata\saves\keys.ini`, and please tell us your graphics card. The game then draws as in 1.2.3.
 
 Still wrong? [Tell us here](../../issues/new/choose); the form asks for what is needed. This is young software that has been played on few
 PCs so far, so "everything works" is worth a report too, above all with AMD or Intel graphics. It has not been tried on Linux.

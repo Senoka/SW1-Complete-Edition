@@ -3,6 +3,12 @@
 
 #include "gif.hpp"
 #include "queue.hpp"
+#include "ps2/between.hpp"
+
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <thread>
 #include "ps2/pace_log.hpp"
 #include "raster.hpp"
 #include "../hw.hpp"
@@ -2129,12 +2135,16 @@ void start_thread() {
 }
 
 std::uint32_t g_present_frame = 0;
+#include "between.inl"
 
 std::uint32_t present_frame() { return g_present_frame; }
 
 void post_present() {
     const DisplayRegs regs = display_regs();
-    queue::post(queue::kPresent, static_cast<std::uint32_t>(frame_count()), 0, &regs, sizeof regs);
+    unsigned char what[sizeof regs + sizeof(std::uint64_t)];
+    const std::uint64_t started = ps2::between::g_started.load(std::memory_order_relaxed);
+    std::memcpy(what, &regs, sizeof regs), std::memcpy(what + sizeof regs, &started, sizeof started);
+    queue::post(queue::kPresent, static_cast<std::uint32_t>(frame_count()), 0, what, sizeof what);
     ++g_posted_presents;
     queue::stats_vblank(static_cast<std::uint32_t>(frame_count()), g_posted_presents - g_presented.load(), kernel::pace_pictures(),
                         kernel::pace_refreshes(), kernel::pace_copies());   // PS2_WAIT_STATS only
@@ -2143,6 +2153,8 @@ void post_present() {
 
 Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_present, double budget_ms) {
     queue::role() = queue::Role::Render;
+    bool between = false;
+    if (const Rendered done = tween::step(on_present, budget_ms, between); between) return done;
     queue::Header h;
     const std::uint8_t *payload = nullptr;
     const auto start = std::chrono::steady_clock::now();
@@ -2259,7 +2271,9 @@ Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_prese
             }
         }
         queue::render().pop(h);
+        tween::g_tween.at_start = presented;
         if (presented) {
+            tween::g_tween.old_way = false;
             g_presented.fetch_add(1);
             queue::notify(g_presented);
             return Rendered::presented;

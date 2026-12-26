@@ -4,6 +4,7 @@
 // the people, and when everything but the HUD is drawn. Each time a small packet goes into the game's own drawing list, so that it
 // reaches the drawing at the right place: writes to the register 0x7F, which the console's GS does not have (gs.cpp).
 #include "ps2/effects.hpp"
+#include "ps2/between.hpp"
 #include "ps2/hidden.hpp"
 #include "ps2/lighter.hpp"
 #include "ps2/memory.hpp"
@@ -109,7 +110,7 @@ u32 mark(u32 kind) {
         walls = hidden::before_people(good && place() & kIndoors, ld32(0x00364AF0u - 0x7748u) != 2u, record + kScreen);
     }
     if (kind == 1) lighter::after_people();
-    if (kind == 1 ? !people : !any() && !walls) return 0;
+    if (kind == 1 ? !people : !any() && !walls && !between::marks()) return 0;
     const u32 at = ld32(kList);
     if (at < 0x00100000u || (at & 15u) || at > 0x0FFFF000u) return 0;
     u32 words[kWords], first = 0, count = 1;

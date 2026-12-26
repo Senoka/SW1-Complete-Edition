@@ -103,6 +103,7 @@ private:
 bool guard(void *at, std::size_t bytes, bool on);
 void on_guard_fault(bool (*handler)(std::uintptr_t address));
 std::size_t guard_page();
+void nap(std::uint64_t ns);  // sleeps that long, to a few tenths of a millisecond
 Ring &render();
 Ring &vu();
 Role &role();

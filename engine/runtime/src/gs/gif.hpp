@@ -23,6 +23,9 @@ void transfer_ticket(int path, const gs::TripTicket &ticket, std::uint32_t qwc);
 void end_runaway_kick(std::uint32_t address);
 void render(int path, const std::uint8_t *data, std::uint32_t qwc);
 void render_reset();
+// Where the drawing thread is in each path's packet: kept and put back when a picture is drawn again (between.inl).
+struct Readers { alignas(8) unsigned char data[4 * 48]; };
+void readers(Readers &r, bool keep);
 void scan_signals(int path, const std::uint8_t *data, std::uint32_t qwc);
 bool busy(int path);
 std::uint32_t read(std::uint32_t a);

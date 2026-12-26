@@ -34,6 +34,7 @@ struct UpPending {
     int slot = -1, kind = 0;
     float shift[2] = {}, near_plane = 0, fov = 0;
     bool reset = false;
+    bool behind = false;  // before the game's own (between.hpp)
 } g_up_pending;
 WGPUTexture g_up_depth = nullptr, g_up_motion = nullptr;
 WGPUTextureView g_up_depth_view = nullptr, g_up_motion_view = nullptr;
@@ -287,7 +288,7 @@ UpSlotViews up_views(const FxJob &f) {
     s.good = false;
     s.frame = frame_count();
     s.sharpen = f.v[26][3], s.grain = f.v[28][0];
-    g_up_pending = {static_cast<int>(&s - g_up_slots), f.up, {f.shift[0], f.shift[1]}, f.v[46][0] / f.v[10][2], f.fov, f.fresh};
+    g_up_pending = {static_cast<int>(&s - g_up_slots), f.up, {f.shift[0], f.shift[1]}, f.v[46][0] / f.v[10][2], f.fov, f.fresh, ps2::between::behind() > 0};
     return {s.color_view, g_up_depth_view, g_up_motion_view};
 }
 
@@ -303,7 +304,7 @@ void up_do(const UpPending &p) {
     u.width = s.w, u.height = s.h, u.out_width = s.out_w, u.out_height = s.out_h;
     u.jitter_x = p.shift[0], u.jitter_y = p.shift[1];
     u.near_plane = p.near_plane, u.fov_y = p.fov;
-    u.frame_ms = 1000.0f / 59.94f;
+    u.frame_ms = 1000.0f / 59.94f / ps2::between::pictures();
     u.reset = p.reset;
     s.good = u.color && u.depth && u.motion && u.out && g_upscaler_run(p.kind, &u);
     g_up_proven = s.good ? p.kind : 0;
@@ -315,9 +316,9 @@ void up_do(const UpPending &p) {
     }
     // PS2_UPSCALE_SHOT=<folder>, every PS2_UPSCALE_EVERY pictures (test aid): what came out, before the HUD
     static const std::string shots = os::env("PS2_UPSCALE_SHOT");
-    static const int every = std::max(1, std::atoi(os::env("PS2_UPSCALE_EVERY").c_str()));
-    if (!shots.empty() && s.good && frame_count() % static_cast<unsigned>(every) == 0) {
-        up_shot(s, shots + "/up_" + std::to_string(frame_count()) + ".ppm");
+    static const int every = std::max(1, std::atoi(os::env("PS2_UPSCALE_EVERY").c_str())), from = std::atoi(os::env("PS2_UPSCALE_FROM").c_str());
+    if (!shots.empty() && s.good && frame_count() >= static_cast<unsigned>(from) && frame_count() % static_cast<unsigned>(every) == 0) {
+        up_shot(s, shots + "/up_" + std::to_string(frame_count()) + (p.behind ? "_b" : "") + ".ppm");
     }
 #endif
 }

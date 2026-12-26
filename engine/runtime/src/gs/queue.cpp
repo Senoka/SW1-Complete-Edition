@@ -637,6 +637,26 @@ bool guard(void *at, std::size_t bytes, bool on) {
 #endif
 }
 
+void nap(std::uint64_t ns) {
+#if defined(_WIN32) && !defined(__EMSCRIPTEN__)
+    static const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
+    if (timer) {
+        LARGE_INTEGER due;
+        due.QuadPart = -static_cast<LONGLONG>(ns / 100);
+        if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) {
+            WaitForSingleObject(timer, INFINITE);
+            return;
+        }
+    }
+    Sleep(static_cast<DWORD>(ns / 1000000));
+#elif defined(__linux__)
+    timespec t{static_cast<time_t>(ns / 1000000000ull), static_cast<long>(ns % 1000000000ull)};
+    nanosleep(&t, nullptr);
+#else
+    (void)ns;
+#endif
+}
+
 void on_guard_fault(bool (*handler)(std::uintptr_t address)) { g_guard_handler = handler; }
 
 std::size_t guard_page() {

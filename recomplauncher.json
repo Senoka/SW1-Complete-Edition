@@ -85,6 +85,19 @@
       "defaults": {"center_camera": "0"}
     },
     {
+      "id": "right_stick",
+      "label": "Right Stick Camera",
+      "group": "Game",
+      "help": "The right stick moves the camera around you.",
+      "choices": [
+        {"label": "Off", "set": {"right_stick": "off"}},
+        {"label": "Slow", "set": {"right_stick": "slow"}},
+        {"label": "Normal", "set": {"right_stick": "normal"}},
+        {"label": "Fast", "set": {"right_stick": "fast"}}
+      ],
+      "defaults": {"right_stick": "off"}
+    },
+    {
       "id": "window",
       "label": "Window",
       "group": "Picture",
@@ -128,6 +141,14 @@
       "help": "On: no torn pictures. Off: a little quicker.",
       "choices": [{"label": "On", "set": {"v_sync": "on"}}, {"label": "Off", "set": {"v_sync": "off"}}],
       "defaults": {"v_sync": "on"}
+    },
+    {
+      "id": "fps_unlock",
+      "label": "FPS Unlock",
+      "group": "Picture",
+      "help": "On: more pictures than the game's own 60 a second, as many as your screen shows. The game keeps its speed.",
+      "choices": [{"label": "Off", "set": {"fps_unlock": "0"}}, {"label": "On", "set": {"fps_unlock": "1"}}],
+      "defaults": {"fps_unlock": "0"}
     },
     {
       "id": "buttons",

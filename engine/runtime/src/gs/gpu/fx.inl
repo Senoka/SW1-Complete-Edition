@@ -665,7 +665,7 @@ bool fx_fill(FxJob &f, const std::uint32_t *words) {
     put(28, on[E::kGrain] * 0.045, on[E::kColours], on[E::kEdges] != 0, show);
     f.v[27][3] = static_cast<float>(on[E::kCorners] * 0.32);
     f.v[9][3] = static_cast<float>(frame & 1023u);
-    const double seconds = frame / 59.94;
+    const double seconds = (frame - static_cast<double>(between::behind())) / 59.94;
     put(41, on[E::kShafts] * 0.5, on[E::kClouds] * 0.32, on[E::kWet] == 1 ? 0.7 : on[E::kWet] * 0.5, std::fmod(seconds, 4096.0));
 
     // Weather: how many, how large (half across), the box round the view they fill, and the wind, in units a second.
