@@ -124,6 +124,8 @@ else()
         runtime/src/camera.cpp
         runtime/src/effects.cpp
         runtime/src/lighter.cpp
+        runtime/src/people.cpp
+        runtime/src/people_vu.cpp
         runtime/src/pace_log.cpp
         runtime/src/hidden.cpp
         runtime/src/options_page.cpp

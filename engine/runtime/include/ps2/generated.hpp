@@ -59,6 +59,14 @@ void trap(Cpu &c, std::uint32_t pc);
 void stop(Cpu &c, std::uint32_t pc, const char *what);
 void probe(Cpu &c, std::uint32_t pc);
 
+// Work of the game done with the PC's vector arithmetic (runtime/src/people.cpp; where: recomp/natives.hpp).
+namespace people {
+void keep_apart(Cpu &c);
+void turn_bones(Cpu &c);
+void turn_more_bones(Cpu &c);
+bool place_bone(Cpu &c);
+}
+
 std::uint32_t mfc0(Cpu &c, std::uint32_t reg, std::uint32_t sel);
 void mtc0(Cpu &c, std::uint32_t reg, std::uint32_t value);
 void set_interrupts(Cpu &c, bool enabled);

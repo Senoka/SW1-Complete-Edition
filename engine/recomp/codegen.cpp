@@ -1,4 +1,5 @@
 #include "codegen.hpp"
+#include "natives.hpp"
 
 #include "ps2/os.hpp"
 
@@ -86,6 +87,10 @@ public:
     std::vector<UnitRow> run() {
         add_required_entries();
         assign_ids();
+        if (!relocatable_ && prefix_.empty() && !options_.live_stamp) {
+            natives_ = natives_of(image_);
+            if (!natives_.empty()) std::printf("%zu of %zu routines done natively\n", natives_.size(), std::size(kNatives));
+        }
         std::vector<UnitRow> rows;
         for (std::uint32_t u = 0; u < layout_.count(); ++u)
             if (has_code_[u]) {
@@ -99,6 +104,8 @@ public:
     }
 
 private:
+    std::map<std::uint32_t, const Native *> natives_;  // natives.hpp; only in the game's own program
+
     std::string unit_name(std::uint32_t u) const { return std::format("{}unit_{:04X}", prefix_, u); }
     std::string table_name(std::uint32_t u) const { return std::format("{}entries_{:04X}", prefix_, u); }
     std::string pc(std::uint32_t a) const { return relocatable_ ? std::format("(B + {})", hex(a)) : hex(a); }
@@ -245,6 +252,8 @@ private:
             if (labelled) {
                 flush();
                 out_ << label(a) << ":\n";
+                if (const auto n = natives_.find(a); n != natives_.end())
+                    line(n->second->whole ? std::format("if (people::{}(c)) {{ c.pc = c.r[31].w[0]; return; }}", n->second->name) : std::format("people::{}(c);", n->second->name));
             }
             if (options_.probes.count(a)) line(std::format("probe(c, {});", pc(a)));
             const Insn i = at(a);

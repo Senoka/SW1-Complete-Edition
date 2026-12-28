@@ -3,6 +3,7 @@
 #include "hwdraw.hpp"
 #include "overlay.hpp"
 #include "setup.hpp"
+#include "../queue.hpp"
 #include "tiles.hpp"
 #include "ps2/hitch.hpp"
 #include "ps2/os.hpp"
@@ -413,6 +414,11 @@ struct Arena {
     std::uint32_t &operator[](std::size_t i) { return words[i]; }
 } g_arena;
 std::uint32_t g_clut_slot = 0, g_clut_loads = 0, g_texflushes = 0;
+// The palette slots go round: the one filled last, the one that was current when this lot of drawing (a submit, or a lot of a tape) began and is
+// not filled in it, and the lot's number.
+std::uint32_t g_clut_last = 0, g_clut_base = 0;
+std::uint64_t g_clut_lot = 1;
+void clut_new_lot() { g_clut_loads = 0, g_clut_base = g_clut_slot, ++g_clut_lot; }
 std::uint32_t g_setup_serials = 0;  // numbers the rebuilds of g_setup_cache
 
 struct Image {
@@ -1353,6 +1359,15 @@ struct BlockAlpha {
 std::vector<BlockAlpha> g_block_alpha;
 std::vector<std::array<std::uint8_t, 32>> g_clut_alpha;
 
+// The palette slots once more, each half of a slot as one number, for finding a slot that already holds what a load would give (load_clut). The same
+// numbers mean the same entries; the other way round is not promised (a miss only costs a load).
+struct ClutWhole {
+    std::uint64_t low = 0, high = 0;  // groups 0 to 15, 16 to 31
+    std::uint64_t eight = 0;          // palette_id for 8-bit indices, 0: not asked yet
+    std::uint64_t lot = 0;            // the lot of drawing that filled it
+};
+std::vector<ClutWhole> g_clut_whole;
+
 std::uint64_t fresh_id() { return mix64(0xF7E5Bull, ++g_id.fresh) | 1; }
 
 inline std::uint64_t block_id(std::uint32_t b, bool &drawn) {
@@ -1389,6 +1404,8 @@ void everything_fresh() {
     stamp_pages(Range{0, kMemorySize}, false);
     for (auto &s : g_id.slot)
         for (auto &g : s) g = fresh_id();
+    for (ClutWhole &w : g_clut_whole) w = {fresh_id(), fresh_id(), 0, w.lot};
+    for (auto &s : g_clut_alpha) s.fill(0);
 }
 
 // A host-to-local upload (`rec` as queue_upload builds it: dbp, dbw, dpsm, dsax, dsay, rrw, done, pixels, offset, lead bits, bits per pixel) of
@@ -1446,12 +1463,24 @@ std::uint64_t bytes_id(const std::uint8_t *p, std::size_t n) {
 }
 
 // A palette load (`rec` as load_clut builds it: from slot, to slot, cbp, cpsm, csm, csa, 8-bit, cbw, cou, cov), as the load program in gs.wgsl does it.
-void id_clut(const std::uint32_t *rec) {
-    const std::uint32_t cpsm = rec[3], csm = rec[4], csa = rec[5], entries = rec[6] ? 256u : 16u;
-    std::uint64_t h = 0xC1u;
-    for (int k = 2; k < 10; ++k) h = mix64(h, rec[k]);
-    std::uint32_t f[5];
-    fmt_words(cpsm, rec[2], csm ? rec[7] : 1u, f);
+// First the number of the entries it reads ...
+std::uint64_t clut_read_id(const std::uint32_t *rec) {
+    const std::uint32_t cpsm = rec[3], csm = rec[4], entries = rec[6] ? 256u : 16u;
+    struct Prefix {  // the part that hangs on the registers only is remembered
+        std::uint32_t rec[8] = {~0u};
+        std::uint64_t h = 0;
+        std::uint32_t f[5] = {};
+    };
+    static std::array<Prefix, 1024> prefixes;
+    Prefix &p = prefixes[(rec[2] ^ (rec[2] >> 10) ^ (rec[5] << 5) ^ (rec[9] << 3)) & 1023u];
+    if (std::memcmp(p.rec, rec + 2, sizeof p.rec) != 0) {
+        std::memcpy(p.rec, rec + 2, sizeof p.rec);
+        p.h = 0xC1u;
+        for (int k = 2; k < 10; ++k) p.h = mix64(p.h, rec[k]);
+        fmt_words(cpsm, rec[2], csm ? rec[7] : 1u, p.f);
+    }
+    std::uint64_t h = p.h;
+    const std::uint32_t *f = p.f;
     const auto fold = [&](std::uint32_t b, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) {
         bool drawn = false;
         h = mix64(h, block_id(b, drawn));
@@ -1459,7 +1488,26 @@ void id_clut(const std::uint32_t *rec) {
     if (csm) for_cells(f, rec[8] * 16, rec[9], rec[8] * 16 + entries - 1, rec[9], fold);
     else if (entries == 256) for_cells(f, 0, 0, 15, 15, fold);
     else for_cells(f, 0, 0, 7, 1, fold);
-    h |= 1;
+    return h | 1;
+}
+
+// ... then what the slot holds after it: as a whole, from the slot it goes on from,
+ClutWhole clut_whole(const std::uint32_t *rec, std::uint64_t h) {
+    const std::uint32_t csm = rec[4], csa = rec[5], from = rec[0] % kClutSlots, entries = rec[6] ? 256u : 16u;
+    ClutWhole w = g_clut_whole[from];
+    w.eight = 0, w.lot = 0;
+    const std::array<std::uint64_t, 32> &s = g_id.slot[from];
+    const auto set = [&](std::uint32_t g, std::uint64_t to) { (g < 16 ? w.low : w.high) ^= mix64(s[g], 0x40u + g) ^ mix64(to, 0x40u + g); };
+    if (csm)
+        for (std::uint32_t g = 0; g < entries / 16; ++g) set((csa + g) & 31u, mix64(h, g));
+    else if (entries == 256) w.low = mix64(h, 8);
+    else set(csa & 15u, h);
+    return w;
+}
+
+// and group by group.
+void id_clut(const std::uint32_t *rec, std::uint64_t h, const ClutWhole &whole) {
+    const std::uint32_t cpsm = rec[3], csm = rec[4], csa = rec[5], entries = rec[6] ? 256u : 16u;
     std::array<std::uint64_t, 32> next = g_id.slot[rec[0] % kClutSlots];
     if (csm)
         for (std::uint32_t g = 0; g < entries / 16; ++g) next[(csa + g) & 31u] = mix64(h, g);
@@ -1470,6 +1518,8 @@ void id_clut(const std::uint32_t *rec) {
     std::array<std::uint8_t, 32> alpha = g_clut_alpha[rec[0] % kClutSlots];
     std::uint8_t least = 0;
     if (cpsm == PSMCT32 && !csm) {
+        std::uint32_t f[5];
+        fmt_words(cpsm, rec[2], 1u, f);
         least = 255;
         for_cells(f, 0, 0, entries == 256 ? 15 : 7, entries == 256 ? 15 : 1, [&](std::uint32_t b, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) {
             bool drawn = false;
@@ -1482,7 +1532,26 @@ void id_clut(const std::uint32_t *rec) {
     else if (entries == 256) std::fill_n(alpha.begin(), 16, least);
     else alpha[csa & 15u] = least;
     g_clut_alpha[rec[1] % kClutSlots] = alpha;
+    g_clut_whole[rec[1] % kClutSlots] = whole;
+    g_clut_whole[rec[1] % kClutSlots].lot = g_clut_lot;
 }
+
+// Whether slots a and b hold the same in every group the load leaves alone.
+bool clut_rest_same(const std::uint32_t *rec, std::uint32_t a, std::uint32_t b) {
+    const std::uint32_t csm = rec[4], csa = rec[5];
+    if (!csm && rec[6]) return g_clut_whole[a].high == g_clut_whole[b].high;
+    const std::uint32_t first = csm ? csa & 31u : csa & 15u, n = rec[6] ? 16u : 1u;
+    for (std::uint32_t g = 0; g < 32; ++g)
+        if (((g - first) & 31u) >= n && g_id.slot[a][g] != g_id.slot[b][g]) return false;
+    return true;
+}
+
+// Slots by what they hold.
+struct ClutHint {
+    std::uint64_t low = 0, high = 0;
+    std::uint32_t slot = 0;
+};
+std::array<ClutHint, 4096> g_clut_hints;
 
 // The palette groups a set-up's texture reads (convert in gs.wgsl): 0 to 255 for 8-bit indices, the 16 entries at CSA for 4-bit ones.
 std::uint64_t palette_id(const std::uint32_t *w) {
@@ -1491,9 +1560,11 @@ std::uint64_t palette_id(const std::uint32_t *w) {
     if (!eight && !four) return 0;
     const std::array<std::uint64_t, 32> &s = g_id.slot[w[22] % kClutSlots];
     if (four) return mix64(s[w[17] & 15u], 4);
+    std::uint64_t &known = g_clut_whole[w[22] % kClutSlots].eight;
+    if (known) return known;
     std::uint64_t h = 8;
     for (std::uint32_t g = 0; g < 16; ++g) h = mix64(h, s[g]);
-    return h;
+    return known = h;
 }
 
 // The lowest alpha those entries have, 0: not known
@@ -1675,7 +1746,7 @@ void dec_reset() {
     for (auto &list : g_space) list.clear();
     g_space[kCachedOrder].push_back(0);
     g_tex_memo.clear();
-    if (g_id.slot.empty()) g_id.slot.assign(kClutSlots, {}), g_clut_alpha.assign(kClutSlots, {}), g_block_alpha.assign(16384, {});
+    if (g_id.slot.empty()) g_id.slot.assign(kClutSlots, {}), g_clut_whole.assign(kClutSlots, {}), g_clut_alpha.assign(kClutSlots, {}), g_block_alpha.assign(16384, {});
     everything_fresh();
 }
 
@@ -3637,6 +3708,7 @@ void emit_pre() {
         const bool clut = g_pre[i].clut;
         std::size_t j = i + 1;
         while (j < g_pre.size() && g_pre[j].clut == clut) {
+            if (clut && j > i && g_pre[j].rec[0] != g_pre[j - 1].rec[1]) break;  // it does not go on from the slot the load before filled: load_clut in gs.wgsl wants a chain
             bool overlap = false;
             if (!clut)
                 for (std::size_t k = i; k < j && !overlap; ++k) overlap = uploads_overlap(g_pre[k], g_pre[j]);
@@ -3709,10 +3781,14 @@ void emit_all() {
     flush_batch();
 }
 
-void queue_pre(const PreOp &op) {
+void pre_conflict(const PreOp &op) {
     g_why = op.clut ? kWhyClut : kWhyUpload;
     if (batch_conflict(op.range, op.clut)) emit_all();
     g_why = kWhyFlush;
+}
+
+void queue_pre(const PreOp &op) {
+    pre_conflict(op);
     g_pre.push_back(op);
 }
 
@@ -4248,7 +4324,7 @@ void profile_submit(WGPUTextureView present_view) {
     g_arena.clear();
     g_shapes.restart();
     g_decoded_used = 0;
-    g_clut_loads = 0;
+    clut_new_lot();
 }
 
 void bench_capture() {
@@ -4524,7 +4600,7 @@ void submit(WGPUTextureView present_view = nullptr) {
     g_arena.clear();
     g_shapes.restart();
     g_decoded_used = 0;
-    g_clut_loads = 0;
+    clut_new_lot();
 }
 
 bool readback_log_enabled() {
@@ -6473,7 +6549,9 @@ void load_clut(std::uint64_t tex0, std::uint64_t texclut) {
     }
     const std::uint32_t psm = static_cast<std::uint32_t>(tex0 >> 20) & 0x3Fu;
     const std::uint32_t cpsm = (static_cast<std::uint32_t>(tex0 >> 51) & 0xFu) == 0 ? PSMCT32 : static_cast<std::uint32_t>(tex0 >> 51) & 0xFu;
-    const std::uint32_t next = (g_clut_slot + 1) % kClutSlots;
+    // no slot is filled twice in a lot of drawing (fewer than kClutSlots - 2 loads), and the one that was current when it began is passed over
+    std::uint32_t next = (g_clut_last + 1) % kClutSlots;
+    if (next == g_clut_base) next = (next + 1) % kClutSlots;
     const std::uint32_t tc = static_cast<std::uint32_t>(texclut);
     const std::uint32_t cbp = static_cast<std::uint32_t>(tex0 >> 37) & 0x3FFFu, csm = static_cast<std::uint32_t>(tex0 >> 55) & 1u;
     const std::uint32_t cbw = tc & 0x3Fu, cou = (tc >> 6) & 0x3Fu, cov = (tc >> 12) & 0x3FFu;
@@ -6489,7 +6567,38 @@ void load_clut(std::uint64_t tex0, std::uint64_t texclut) {
     }
     op.range = csm ? region(cbp, cbw, cpsm, static_cast<int>(cou * 16), static_cast<int>(cov), static_cast<int>(cou * 16 + 255), static_cast<int>(cov))
                    : region(cbp, 1, cpsm, 0, 0, 15, 15);
-    queue_pre(op);
+    pre_conflict(op);
+    // A crowd loads the same few palettes thousands of times a picture. Every load took a slot, a run of the card's load program, and gave the triangles
+    // after it a set-up of their own. When a slot of this lot already holds what the load would give, that slot is made current again instead. The
+    // numbers follow graphics memory: a palette written since has another one, and so has one that was drawn over (the batch that did it has just been
+    // flushed). PS2_CLUT_REUSE=0 loads every time. (From the DW4 port of this engine.)
+    static const bool reuse = os::env("PS2_CLUT_REUSE") != "0", count = !os::env("PS2_CLUT_STAT").empty();
+    static std::uint64_t asked = 0, again = 0;
+    if (count && ++asked % 100000 == 0) std::fprintf(stderr, "[palettes] %llu asked for, %llu found again\n", static_cast<unsigned long long>(asked), static_cast<unsigned long long>(again));
+    if (g_dec_on) {
+        const std::uint64_t h = clut_read_id(op.rec);
+        const ClutWhole whole = clut_whole(op.rec, h);
+        if (reuse && !g_live && !hwcache::g_on && !g_tex_dump_enabled && !g_tex_overrides_enabled) {
+            const auto holds = [&](std::uint32_t slot) {
+                const ClutWhole &w = g_clut_whole[slot];
+                return w.low == whole.low && w.high == whole.high && (slot == g_clut_base || w.lot == g_clut_lot);
+            };
+            if (holds(g_clut_slot)) {
+                ++again;
+                return;
+            }
+            ClutHint &hint = g_clut_hints[(whole.low ^ whole.high * 3u) & 4095u];
+            if (hint.low == whole.low && hint.high == whole.high && holds(hint.slot)) {
+                ++again;
+                g_clut_slot = hint.slot;
+                return;
+            }
+            hint = {whole.low, whole.high, next};
+            if (g_clut_slot != g_clut_last && clut_rest_same(op.rec, g_clut_slot, g_clut_last)) op.rec[0] = g_clut_last;  // the same result, and the loads stay one chain
+        }
+        id_clut(op.rec, h, whole);
+    }
+    g_pre.push_back(op);
     if ((g_tex_dump_enabled || g_tex_overrides_enabled) && !g_swizzle.empty() && g_state_vram_1x.size() >= kMemorySize) {
         flush_pending_vram_copies_overlapping(op.range.lo, op.range.hi);
         if (g_dump_clut.size() < kClutSlots) g_dump_clut.assign(kClutSlots, {});
@@ -6515,10 +6624,9 @@ void load_clut(std::uint64_t tex0, std::uint64_t texclut) {
             g_dump_clut[next][(start + k) & 511u] = read_pixel_1x(f, x, y);
         }
     }
-    if (g_dec_on) id_clut(op.rec);
     if (g_live) hw::pal_clut(g_clut_slot, next, cbp, cpsm, csm, static_cast<std::uint32_t>(tex0 >> 56) & 0x1Fu, psm == PSMT8 || psm == PSMT8H);  // after queue_pre (a pending batch that overwrites the palette was flushed by it)
     if (hwcache::g_on) hwcache::clut_load(g_clut_slot, next, cbp, cpsm, csm, static_cast<std::uint32_t>(tex0 >> 56) & 0x1Fu, (psm == PSMT8 || psm == PSMT8H) ? 1u : 0u, cbw, cou, cov);
-    g_clut_slot = next;
+    g_clut_slot = g_clut_last = next;
     ++g_clut_loads;
 }
 
@@ -6865,7 +6973,9 @@ void write_state(const std::vector<std::uint32_t> &vram, std::uint32_t scale, co
 void stats() {
     if (g_mode == Mode::off) return;
     if (g_live) hw::live_stats();
-    if (tiles::owner()) finish_tiles(true);  // the lists of the batches that were flushed but not submitted yet count in the fingerprint below; not from the emulation thread,
+    // With a thread of its own for drawing this is called from the game's thread, while the drawing goes on: the open batch is not its to touch. (tiles::owner() says yes to
+    // everyone until the first tile list is made, and where the card draws everything there never is one: a crash as the program was closed.)
+    if (!queue::active() && tiles::owner()) finish_tiles(true);  // the lists of the batches that were flushed but not submitted yet count in the fingerprint below; not from the emulation thread,
                                              // which calls this at the end of a run while the window thread may still be placing jobs (a crash at the end, 2026-11-11)
     tiles::report();
     stat::report();

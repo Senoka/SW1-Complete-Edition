@@ -45,6 +45,10 @@ std::atomic<bool> g_running{false};
 std::thread g_thread;
 std::vector<Sample> g_samples;
 std::atomic<std::size_t> g_count{0};
+// PS2_PROFILE_STACKS=<file>: every sample's whole call stack as well, a line each: addresses inside ps2run.exe less its start, the innermost
+// first. A game function's call of another leaves the PS2's own return address just before it in the code, so a script can name them.
+std::vector<std::uint32_t> g_stacks;
+std::size_t g_stack_words = 0;
 std::uint64_t g_from = 0;
 bool g_armed = false;
 DWORD64 g_image_begin = 0, g_image_end = 0;  // ps2run.exe in memory
@@ -93,6 +97,24 @@ void sampler() {
                         }
                 }
                 got = true;
+                if (!g_stacks.empty() && g_stack_words + 130 < g_stacks.size()) {
+                    CONTEXT u = c;
+                    for (int depth = 0; depth < 128 && u.Rip; ++depth) {
+                        if (u.Rip >= g_image_begin && u.Rip < g_image_end) g_stacks[g_stack_words++] = static_cast<std::uint32_t>(u.Rip - g_image_begin);
+                        DWORD64 base = 0, frame = 0;
+                        void *handler_data = nullptr;
+                        if (PRUNTIME_FUNCTION entry = RtlLookupFunctionEntry(u.Rip, &base, nullptr)) {
+                            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, u.Rip, entry, &u, &handler_data, &frame, nullptr);
+                        } else {
+                            DWORD64 top = 0;
+                            SIZE_T read = 0;
+                            if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(u.Rsp), &top, sizeof top, &read) || read != sizeof top) break;
+                            u.Rip = top;
+                            u.Rsp += 8;
+                        }
+                    }
+                    g_stacks[g_stack_words++] = 0;
+                }
             }
             ResumeThread(g_target);
         }
@@ -124,6 +146,7 @@ void arm() {
     g_image_begin = reinterpret_cast<DWORD64>(dos);
     g_image_end = g_image_begin + nt->OptionalHeader.SizeOfImage;
     g_samples.assign(kMaxSamples, Sample{});
+    if (std::getenv("PS2_PROFILE_STACKS")) g_stacks.assign(16u << 20, 0u);
     g_running.store(true);
     g_thread = std::thread(sampler);
 }
@@ -265,6 +288,12 @@ void write_profile(const char *path) {
         g_target = nullptr;
     }
     const std::size_t total = g_count.load();
+    if (const char *stacks = std::getenv("PS2_PROFILE_STACKS"); stacks && g_stack_words) {
+        if (std::FILE *s = std::fopen(stacks, "w")) {
+            for (std::size_t i = 0; i < g_stack_words; ++i) std::fprintf(s, g_stacks[i] ? "%x " : "\n", g_stacks[i]);
+            std::fclose(s);
+        }
+    }
     std::FILE *f = std::fopen(path, "w");
     if (!f) return;
     const auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(GetModuleHandleA(nullptr));

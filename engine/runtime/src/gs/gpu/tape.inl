@@ -291,7 +291,7 @@ void tape_keep() {
     g_command_info.clear();
     g_decoded_used = 0;
     k.palettes += g_clut_loads;
-    g_clut_loads = 0;
+    clut_new_lot();
     ++g_lots;  // (what the textures of these lots lie in is not given away before the last picture: g_hold)
 }
 
@@ -355,7 +355,7 @@ void tape_encode(WGPUCommandEncoder enc, WGPUComputePassEncoder &pass, const Beg
         if (tape_room(k.was, static_cast<std::uint64_t>(k.count) * 16, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst)) ++g_group_edition;
         g_tape_writes.push_back({k.was.buffer, k.from, static_cast<std::size_t>(k.count) * 16});
     }
-    if (begins && k.palettes + 2 >= kClutSlots) {  // its last palettes lie where the first came from: that one is put back each time
+    if (begins) {  // its later palettes may lie where the first came from: that one is put back each time
         end();
         const std::uint64_t slot = static_cast<std::uint64_t>(k.palette) * kClutEntries * 4;
         if (k.plays) wgpuCommandEncoderCopyBufferToBuffer(enc, g_tape_palette, 0, g_clut, slot, kClutEntries * 4);

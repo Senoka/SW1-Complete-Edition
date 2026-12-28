@@ -131,7 +131,7 @@ void crowd_feed(std::uint32_t shapes) {
     g_crowd.fed = shapes;
     Batch &b = g_batch;
     if (g_stream) tiles::feed(g_stream, b.prims.data(), shapes);
-    else if (b.route != 1 && tiles_to_helper() && tiles::backlog() < tiles::kMaxBacklog) g_stream = tiles::open(b.prims.data(), shapes);
+    else if (b.route != 1 && !card_likely() && tiles_to_helper() && tiles::backlog() < tiles::kMaxBacklog) g_stream = tiles::open(b.prims.data(), shapes);
 }
 
 void crowd_settle_now() {
@@ -182,9 +182,10 @@ bool crowd_clear_of(const Range &r, bool clut) {
 
 // A strip or list of triangles from its first corner on (gs.cpp), `corners` of 48 bytes. False: nothing was done, draw() has to have it.
 bool crowd_strip(const State &st, const std::uint8_t *data, std::uint32_t corners, bool own_fog) {
-    if (!g_fx_people && !g_up_people) return false;
     static const bool on = os::env("PS2_CROWD") != "0" && Crew::get().hands() >= 2;
-    if (!on || corners < 3 || corners > 1000 || ((st.prim & 7u) != 4u && ((st.prim & 7u) != 3u || corners % 3)) || g_live || stat::g_on || g_batch_log || g_exact.pending_valid || g_exact.state == 1) return false;
+    static const std::uint32_t least = [] { const std::string v = os::env("PS2_CROWD_LEAST"); return v.empty() ? 3u : static_cast<std::uint32_t>(std::max(3, std::atoi(v.c_str()))); }();
+    const bool people = g_fx_people || g_up_people;  // what is drawn is noted as a person then
+    if (!on || corners < least || corners > 1000 || ((st.prim & 7u) != 4u && ((st.prim & 7u) != 3u || corners % 3)) || g_live || stat::g_on || g_batch_log || g_exact.pending_valid || g_exact.state == 1) return false;
     if (g_image.active && !g_image.pending.empty()) return false;
     Batch &b = g_batch;
     if (b.prims.empty()) return false;
@@ -286,7 +287,7 @@ bool crowd_strip(const State &st, const std::uint8_t *data, std::uint32_t corner
     if (g_fx_metal && g_fx_people) s.metal = fx_metal_sheet(c.tex0, flags, s.half);
     s.fog = static_cast<std::uint8_t>(st.fog >> 56);
     s.smooth = flags & 1u, s.own_fog = own_fog, s.depth = may_write_z, s.list = list;
-    s.person = !(c.zbuf >> 32 & 1u) && (c.test & 0x3FFFu) != 0x1FF9u;
+    s.person = people && !(c.zbuf >> 32 & 1u) && (c.test & 0x3FFFu) != 0x1FF9u;
     k.strips.push_back(s);
     for (std::size_t i = 0; i < 2; ++i) q.box[i] = std::min(q.box[i], scissor[i]), q.box[i + 2] = std::max(q.box[i + 2], scissor[i + 2]);
     if (k.most >= 1024) {

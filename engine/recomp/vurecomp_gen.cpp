@@ -1527,6 +1527,17 @@ std::string generate(const Program &p0, std::string &name, const std::vector<Pro
         return o;
     }
     o = local_vi(o);
+    // The loop that moves and lights the people's corners is asked for at our own routine first (runtime/src/people_vu.cpp). The name holds the
+    // program's key, so the code is the one it was written for.
+    if (sticky_split && name == "vu1_2E8B26F01C7A05BF") {
+        const std::string head_of_loop = "\nL_0540: { ";
+        if (const std::size_t at = o.find(head_of_loop); at != std::string::npos) {
+            std::string ask = "\n#ifdef PS2_PEOPLE_VU\n    if constexpr (!kSticky)\n        if (i11 > 1u) {\n            people::SkinNumbers n{i2, i3, i4, i5, i6, i7, i9, i10, i11, i13, i15};\n"
+                              "            if (people::skin(r, mem, n)) {\n                i2 = n.i2, i3 = n.i3, i4 = n.i4, i6 = n.i6, i7 = n.i7, i9 = n.i9, i11 = n.i11, i13 = n.i13;\n                fl.set_clip(r.clip, fl.t - 4u);\n               ";
+            for (int k : {1, 2, 3, 16, 17, 19, 20, 21, 22, 23, 26, 27, 28}) ask += std::format(" n{0} = vshadow(r.vf[{0}]);", k);
+            o.insert(at + head_of_loop.size(), ask + "\n            }\n        }\n#endif\n    ");
+        }
+    }
     if (sticky_split) o.insert(0, "template <bool kSticky>\n");
     replace_all(o, "vu::interpret(1, ", "vhop(hop, ");
     if (any_arith) {
@@ -1678,7 +1689,7 @@ Result generate_files(std::vector<Input> inputs, const fs::path &out_dir, std::u
     std::map<std::size_t, std::string> files;
     for (std::size_t i = 0; i < programs.size(); ++i) files[programs[i].group] += bodies[i];
     for (const auto &[group, bodies_text] : files) {
-        std::string text = "#include \"ps2/vu_ops.hpp\"\n#include <cstdio>\n\nnamespace gen {\n\nusing namespace ps2;\nusing namespace ps2::vuops;\n\n";
+        std::string text = "#include \"ps2/people_vu.hpp\"\n#include \"ps2/vu_ops.hpp\"\n#include <cstdio>\n\nnamespace gen {\n\nusing namespace ps2;\nusing namespace ps2::vuops;\n\n";
         text += bodies_text;
         text += "}\n";
         put(std::format("vu1_{:03}.cpp", group), text);

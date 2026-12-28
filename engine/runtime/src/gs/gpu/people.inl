@@ -27,12 +27,18 @@ public:
         return *crew;
     }
     int hands() const { return hands_; }
+    // Waking a thread costs the one that wakes it 5 to 10 microseconds, a hundred times a picture. So another helper is only called when there are
+    // more pieces than helpers up: one that is up takes the next piece by itself, and looks out for more for a moment before it lies down.
     void add(std::function<void()> work) {
+        bool call;
         {
             const std::lock_guard<std::mutex> hold(lock_);
             work_.push_back(std::move(work));
+            pieces_.store(static_cast<int>(work_.size()), std::memory_order_release);
+            call = asleep_ > called_ && static_cast<int>(work_.size()) > hands_ - asleep_ + called_;
+            if (call) ++called_;
         }
-        wake_.notify_one();
+        if (call) wake_.notify_one();
     }
     bool help() {  // does one piece itself, if there is one
         std::function<void()> work;
@@ -41,6 +47,7 @@ public:
             if (work_.empty()) return false;
             work = std::move(work_.front());
             work_.pop_front();
+            pieces_.store(static_cast<int>(work_.size()), std::memory_order_release);
         }
         work();
         return true;
@@ -53,18 +60,31 @@ private:
         for (int i = 0; i < hands_; ++i)
             std::thread([this] {
                 for (;;) {
+                    for (int i = 0; i < 600 && !pieces_.load(std::memory_order_acquire); ++i) pause();
                     std::function<void()> work;
                     {
                         std::unique_lock<std::mutex> hold(lock_);
-                        wake_.wait(hold, [this] { return !work_.empty(); });
+                        while (work_.empty()) {
+                            ++asleep_;
+                            wake_.wait(hold);
+                            --asleep_;
+                            if (called_) --called_;
+                        }
                         work = std::move(work_.front());
                         work_.pop_front();
+                        pieces_.store(static_cast<int>(work_.size()), std::memory_order_release);
                     }
                     work();
                 }
             }).detach();
     }
-    int hands_ = 1;
+    static void pause() {
+#if defined(__x86_64__) || defined(__i386__)
+        __builtin_ia32_pause();
+#endif
+    }
+    int hands_ = 1, asleep_ = 0, called_ = 0;  // helpers lying down, and how many of them have been called
+    std::atomic<int> pieces_{0};
     std::mutex lock_;
     std::condition_variable wake_;
     std::deque<std::function<void()>> work_;

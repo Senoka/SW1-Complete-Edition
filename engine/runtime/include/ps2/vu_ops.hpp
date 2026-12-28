@@ -1459,9 +1459,11 @@ PS2_VU_INLINE v4u vclamp(v4u x) {
 // everything after it). vflush_value(vclamp_result(x)) is vfix(x) on every input that is not a NaN, with the denormals-are-zero
 // bit set (tests/test_vu_cleanup.cpp). Never for a value loaded from a register or from memory: that may be a NaN, which MINPS
 // would turn into the positive limit whatever its sign.
-PS2_VU_INLINE v4u vclamp_result(v4f x) {
-    return (v4u)_mm_max_ps(_mm_min_ps((__m128)x, _mm_castsi128_ps(_mm_set1_epi32(0x7F7FFFFF))), _mm_castsi128_ps(_mm_set1_epi32(static_cast<int>(0xFF7FFFFFu))));
-}
+// Neither is needed: a body runs with the rounding toward zero (kMxcsrVu), and there a result beyond the range is the largest finite
+// number, never an infinity (IEEE 754, 7.4; 1.8 thousand million results, 350 million of them at the very top: no infinity). What the two
+// did besides, making a denormal the zero it stands for, the generator does itself before anything looks at the bits (vflush). Without
+// them a step of a multiply-add chain is two instructions instead of six.
+PS2_VU_INLINE v4u vclamp_result(v4f x) { return (v4u)x; }
 // The second half, for the lanes in `lanes` (all bits of a lane set): exponent 0 becomes a zero with its sign.
 PS2_VU_INLINE v4u vflush_value(v4u x, v4u lanes) {
     const __m128i xi = (__m128i)x;
