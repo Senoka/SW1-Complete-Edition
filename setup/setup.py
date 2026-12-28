@@ -268,8 +268,12 @@ def link(objects):
         say('\n'.join(done.stdout.strip().splitlines()[-15:]))
         stop('The parts of the game could not be put together. Please report it with the log.')
     try:
-        for name in ('SDL2.dll', 'dxcompiler.dll', 'swce_upscaler.dll', 'nvngx_dlss.dll', 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll'):
+        for name in ('SDL2.dll', 'dxcompiler.dll'):
             shutil.copyfile(os.path.join(READY, name), os.path.join(GAME, name))
+        for name in ('swce_upscaler.dll', 'nvngx_dlss.dll', 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll'):  # versions 1.1 to 1.2.4 had them: an update leaves them behind
+            for folder in (READY, GAME):
+                if os.path.exists(os.path.join(folder, name)):
+                    os.remove(os.path.join(folder, name))
         os.replace(new, os.path.join(GAME, 'ps2run.exe'))
     except PermissionError:
         stop('The game is running, so it cannot be replaced. Close it and try again.')

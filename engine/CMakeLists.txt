@@ -126,8 +126,8 @@ else()
         runtime/src/lighter.cpp
         runtime/src/pace_log.cpp
         runtime/src/hidden.cpp
-        runtime/src/gs/gpu/upscaler_load.cpp
         runtime/src/options_page.cpp
+        runtime/src/card_import.cpp
         runtime/src/hw.cpp
         runtime/src/cop.cpp
         runtime/src/disc.cpp
@@ -191,6 +191,9 @@ else()
 endif()
 if(NOT WIN32 AND NOT EMSCRIPTEN)
     target_link_libraries(ps2runtime ${PS2_API} ${CMAKE_DL_LIBS})  # vu_live.cpp loads libraries with dlopen
+endif()
+if(WIN32)
+    target_link_libraries(ps2runtime ${PS2_API} ole32 shell32 uuid)  # card_import.cpp: the usual folders, and the window to choose a file
 endif()
 target_include_directories(ps2runtime ${PS2_API} "${CMAKE_CURRENT_SOURCE_DIR}/runtime/include")
 

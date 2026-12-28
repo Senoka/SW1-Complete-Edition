@@ -159,7 +159,6 @@ def start_section():
             addiu(V0, 0, 1), sw(V0, 0x7C, S0), j(0x251E5C), NOP,
             jal(0x2504E0), NOP, j(0x251E18), NOP]
     return place(START, seen) + place(START + 0x40, pick) + [
-        word(0x001FF660, jal(START)),
         word(0x001FF674, 0x24110010),    # after stage 12: 16
         word(0x001FF628, 0x24100011),    # the title left alone goes to the demo battles,
         word(0x001FF718, 0x24100011),    # never to the opening movie
@@ -217,6 +216,63 @@ def scene_section():
     never ends (1FB4E8). Battle 133 has the same scene unharmed (all other bytes are equal): its place on the disc, and nothing to put back."""
     table, repairs, first = 0x00338EF0, 0x0031E670, 0xC20
     return [word(table + 8 * (first + 129), 308972), word(repairs + 4 * 129, 0xF75)]
+
+
+IMPORT, WORDS = 0x06008000, 0x08AEFF20   # WORDS: +0 the IMPORT page is wanted (1) or open (2)   +4 back from it   +8 what was copied: 1 a save of XL, 2 of the first game   +10 the glow of the five rows
+
+
+def import_section():
+    """IMPORT on the title menu (1C3320), under ARCHIVES, with the menu's own two pictures for it (18 and 30: made, but never shown by the game). It opens Options
+    (stage 9) on a page of ours (runtime/options_page.cpp, runtime/card_import.cpp). When a save was copied there, Options is followed by stage 12
+    instead of the title (16), where the saves are read again as at the start (250BA0). A save of the first game is only asked for there when the card
+    has none of Xtreme Legends, so that question (2518D0) is put by itself, with what 250BA0 does around it. It writes the old stats into the progress that is
+    loaded and saves that: at the game's start a new one. So here too: the progress (4FF7D0) is put aside, the game's own routine for a new one (161820) runs,
+    and if nothing was saved (its first word is still 0) the progress comes back.
+    The list of places reads the first 400 bytes of each save there (its playing time) into the very buffer that holds what is to be saved: with a save on the card,
+    seven officers would come from that one. So those bytes are kept after the mixing (6BB080, called at 251A54) and put back before the sums are made (25251C)."""
+    A1, S0, S3, S4, HIGH, GP = 5, 16, 19, 20, WORDS + 0x8000 >> 16, 28
+    PROGRESS, SIZE, ASIDE, HEAD = 0x004FF7D0, 0x1C670, 0x06040000, 0x06060000   # (the last: free in every saved state)
+    at = lambda n: WORDS + n & 0xFFFF
+    choose = [addiu(V0, 0, 4), (bne, V1, V0, 'other'), addiu(S0, 0, 0xA), lui(AT, HIGH), addiu(V0, 0, 1), sw(V0, at(0), AT), addiu(S0, 0, 9), 'other', j(0x001C4460), NOP]
+    picture = [addiu(AT, 0, 4), (bne, S3, AT, 'same'), NOP, addiu(A1, A1, 6), 'same', j(0x00268BB0), NOP]
+    back = [lui(AT, HIGH), lw(V0, at(4), AT), (beqz, V0, 'no'), NOP, sw(0, at(4), AT), addiu(V0, 0, 4), j(0x001C35B0), sw(V0, 0xBC, S4),
+            'no', addiu(V0, 0, 9), (bne, S3, V0, 'other'), NOP, j(0x001C356C), NOP, 'other', j(0x001C3578), NOP]
+    leave = [addiu(SP, SP, -0x10), sd(RA, 0, SP), jal(0x006BB080), NOP, lui(AT, HIGH), lw(V1, at(8), AT), (beqz, V1, 'done'), NOP, addiu(V0, 0, 0xC),
+             'done', ld(RA, 0, SP), JR_RA, addiu(SP, SP, 0x10)]
+    loader = lambda n: 0x5D00 + n
+    again = [addiu(SP, SP, -0x20), sd(RA, 0, SP), jal(START), NOP, lui(AT, HIGH), lw(V1, at(8), AT), (beqz, V1, 'done'), NOP, sw(0, at(8), AT), jal(0x00250C30), sw(V1, 8, SP),
+             lw(V1, 8, SP), addiu(V0, 0, 1), (bne, V1, V0, 'first'), NOP, jal(0x00250BA0), NOP, (j, 'done'), NOP,
+             'first', jal(0x00140A70), addiu(A0, 0, 0x40), lui(AT, 0x69), sw(0, loader(0x60), AT), sw(V0, loader(0x64), AT), addiu(V0, 0, 4), sw(V0, loader(0x78), AT),
+             addiu(V0, 0, 7), sw(V0, loader(0x74), AT), sw(V0, loader(0x70), AT), jal(IMPORT + 0x500), sw(V0, loader(0x6C), AT), jal(0x00251220), NOP, jal(0x002518D0), NOP,
+             jal(IMPORT + 0x600), NOP, jal(0x00251220), NOP, jal(0x001D3F50), NOP,
+             'done', ld(RA, 0, SP), JR_RA, addiu(SP, SP, 0x20)]
+    address = lambda r, a: [lui(r, a + 0x8000 >> 16), addiu(r, r, a & 0xFFFF)]
+    aside = [addiu(SP, SP, -0x10), sd(RA, 0, SP)] + address(A0, ASIDE) + address(A1, PROGRESS) + [lui(A2, SIZE >> 16), jal(0x00103820), i_type(13, A2, A2, SIZE & 0xFFFF),
+             lui(AT, ASIDE + SIZE + 0x8000 >> 16), lw(V0, -0x782C, GP), jal(0x00161820), sw(V0, ASIDE + SIZE & 0xFFFF, AT), ld(RA, 0, SP), JR_RA, addiu(SP, SP, 0x10)]
+    restore = [addiu(SP, SP, -0x10), sd(RA, 0, SP)] + address(A0, PROGRESS) + [lw(V0, 0, A0), (bne, V0, 0, 'done'), NOP] + address(A1, ASIDE) + [
+               lui(A2, SIZE >> 16), jal(0x00103820), i_type(13, A2, A2, SIZE & 0xFFFF), lui(AT, ASIDE + SIZE + 0x8000 >> 16), lw(V0, ASIDE + SIZE & 0xFFFF, AT), sw(V0, -0x782C, GP),
+               'done', ld(RA, 0, SP), JR_RA, addiu(SP, SP, 0x10)]
+    mixed = [addiu(SP, SP, -0x10), sd(RA, 0, SP), jal(0x006BB080), NOP, sw(V0, 8, SP), lui(AT, 0x69), lw(A1, loader(0x60), AT)] + address(A0, HEAD) + [
+             jal(0x00103820), addiu(A2, 0, 0x400), lw(V0, 8, SP), ld(RA, 0, SP), JR_RA, addiu(SP, SP, 0x10)]
+    sums = [addiu(SP, SP, -0x10), sd(RA, 0, SP), sw(A1, 8, SP), addu(A0, A1, 0)] + address(A1, HEAD) + [
+            jal(0x00103820), addiu(A2, 0, 0x400), lw(A1, 8, SP), ld(RA, 0, SP), addiu(SP, SP, 0x10), j(0x00251030), addiu(A0, 0, 0)]
+    out = [word(0x00251A54, jal(IMPORT + 0x700)), word(0x0025251C, jal(IMPORT + 0x800))]
+    for n, code in enumerate((choose, picture, back, leave, again, aside, restore, mixed, sums)):
+        words = assemble(IMPORT + 0x100 * n, code)
+        assert len(words) <= 0x40
+        out += place(IMPORT + 0x100 * n, words)
+    # five rows instead of four, a little closer together and from ten dots higher: up and down (a number divided by 5: what is left), the rows, the glow behind the chosen one
+    div, mfhi_v0, S5, S2, STEP = lambda rs, rt: rs << 21 | rt << 16 | 0x1A, 0x00001010, 21, 18, 0x1F
+    b = lambda here, to: 0x10000000 | (to - here - 4 >> 2) & 0xFFFF
+    turn = lambda by: [lw(V0, 0xBC, S5), addiu(V1, 0, 5), addiu(V0, V0, by), div(V0, V1), NOP, NOP, mfhi_v0]
+    out += place(0x001C4354, turn(4) + [b(0x001C4370, 0x001C4398), sw(V0, 0xBC, S5)]) + place(0x001C4378, turn(1) + [sw(V0, 0xBC, S5)])
+    out += [word(0x001C4458, j(IMPORT)), word(0x001C4DD4, jal(IMPORT + 0x100)), word(0x001C4E18, jal(IMPORT + 0x100))] + place(0x001C3560, [j(IMPORT + 0x200), 0xAE800014])
+    out += [word(0x001FF7C8, jal(IMPORT + 0x300)), word(0x001FF660, jal(IMPORT + 0x400))]
+    out += [word(0x001C4E24, slti(V0, S3, 5)), word(0x001C4E28, addiu(S2, S2, STEP)), word(0x001C4E30, addiu(17, 17, STEP))]
+    out += [word(0x001C4D90, addiu(S2, 0, 0xE6)), word(0x001C4D94, addiu(17, 0, 0xEC)), word(0x001C5DF0, addiu(17, 0, 0xD2)), word(0x001C5DF4, addiu(S0, 0, 0x128))]
+    out += [word(0x001C5DE8, lui(S2, HIGH)), word(0x001C5FA4, slti(V1, S4, 5)), word(0x001C5FA8, addiu(17, 17, STEP)), word(0x001C5FB0, addiu(S0, S0, STEP))]
+    out += [word(a, lw(V0, at(0x10), S2)) for a in (0x001C5E1C, 0x001C5E48, 0x001C5E68)] + [word(a, sw(V0, at(0x10), S2)) for a in (0x001C5E34, 0x001C5E3C, 0x001C5E60)]
+    return out
 
 
 CAMERA = 0x06006000

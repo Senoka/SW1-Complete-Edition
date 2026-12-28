@@ -33,11 +33,6 @@ Values get();  // any thread
 void set(const Values &values);
 bool any();  // something is on: the drawing has work to do
 
-// UPSCALING on the first page: 0 off, 1 FSR, 2 DLSS (upscale.inl); and the kinds this PC can do, a bit each, once it is known.
-int upscaling();
-void set_upscaling(int kind);
-std::uint32_t upscalers();
-void set_upscalers(std::uint32_t kinds);
 
 // BUTTONS: whether the game shows an Xbox controller's (buttons.inl). The window says what is plugged in.
 bool xbox_buttons();

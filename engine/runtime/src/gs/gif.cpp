@@ -56,7 +56,7 @@ void walk(Path &p, const std::uint8_t *data, std::uint32_t qwc, Sink &sink) {
             p.regs = q.d[1];
             p.loop = 0;
             p.reg = 0;
-            sink.tag(p, q);
+            sink.tag(p, q, data + (static_cast<std::size_t>(i) + 1) * 16);
             p.active = p.nloop != 0;
             continue;
         }
@@ -160,7 +160,8 @@ void note(Odd &o, int path, std::uint32_t reg, char how, std::uint32_t address) 
 
 struct GsSink {
     int path;
-    void tag(const Path &p, const Reg128 &q) {
+    void tag(const Path &p, const Reg128 &q, const std::uint8_t *at) {
+        if (gs::g_sources) [[unlikely]] gs::find_source(at);
         ++g_tags[path][p.flg];
         g_last_tag[path][0] = q.d[0];
         g_last_tag[path][1] = q.d[1];

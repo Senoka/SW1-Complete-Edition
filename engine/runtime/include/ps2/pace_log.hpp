@@ -9,11 +9,12 @@ bool on();
 bool tracing();                          // PS2_TRACE
 void thread(int which);                  // the calling thread is 0 the game's, 1 the vector units', 2 the drawing one
 void frame(unsigned long long number);   // the game's thread, once a frame
+double drawing_ms();                     // how long the drawing thread has worked so far (its cycle counter); 0: not known here
 void speed(unsigned long long number, int percent);  // the game's thread, once a second of battle, before that frame's frame(): how fast the game went
 void summary();                          // at the end: the battles' speed in a few lines
 
 // What the drawing thread is held up by.
-enum Part { kReadBack, kAcquire, kPresent, kSubmit, kDrain, kPoll, kFinish, kWrite, kUpscaler, kPeople, kShaders,
+enum Part { kReadBack, kAcquire, kPresent, kSubmit, kDrain, kPoll, kFinish, kWrite, kPeople, kShaders,
             kCard, kCardShown,      // the card's own time for one lot of drawing (now and then), and for one that ends with a picture on the screen;
             kHanded, kHandedShown,  // how many of each were handed over
             kDisc,           // the game's discs on this PC's drive

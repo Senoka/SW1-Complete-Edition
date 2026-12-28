@@ -1,4 +1,4 @@
-// Part of gpu.cpp, before fx.inl: the people's triangles, for the shadow maps (fx.inl) and for upscaling (upscale.inl). The drawing thread only
+// Part of gpu.cpp, before fx.inl: the people's triangles, for the shadow maps (fx.inl) and for TAA (taa.inl). The drawing thread only
 // notes them down, one line of the cache each; what they are wanted for is worked out by a few helper threads while it goes on.
 
 // Calls work(0) to work(n - 1), several at once, and waits for all of them: for making shaders.
@@ -97,6 +97,7 @@ struct alignas(64) PersonTri {  // as the game sent it: a corner's place (sixtee
     std::uint32_t z[3];
     float s[3], t[3];
     std::uint32_t tex;
+    std::uint32_t from[3];  // the corners' numbers (tape.inl), 0: they stand still
 };
 static_assert(sizeof(PersonTri) == 64);
 
@@ -105,6 +106,7 @@ struct People {
     std::size_t count = 0;
     std::vector<std::int32_t> head, next;  // by what a triangle shows: for the picture after (find)
     Pieces sorted;
+    bool asked = false;  // to be sorted
 
     static std::uint32_t shows(const PersonTri &t) {
         std::uint32_t h = t.tex * 0x9E3779B1u;
@@ -133,6 +135,7 @@ bool person_of(PersonTri &t, const Vertex *v, std::uint64_t tex0) {
         const float q = v[i].q != 0 ? 1.0f / v[i].q : 1.0f;
         t.x[i] = static_cast<std::uint16_t>(v[i].x), t.y[i] = static_cast<std::uint16_t>(v[i].y), t.z[i] = v[i].z;
         t.s[i] = v[i].s * q, t.t[i] = v[i].t * q;
+        t.from[i] = v[i].source();
     }
     t.tex = static_cast<std::uint32_t>(tex0 & 0x3FFFu);
     return true;
@@ -147,9 +150,17 @@ void person(const Vertex *v, std::uint64_t tex0) {
     if (person_of(p.list[p.count], v, tex0)) ++p.count;
 }
 
+// Where the people are at part `t` of the way from the picture before, and where they were in the last one shown (tape.inl)
+struct PeopleWay {
+    const TapeCorner *corners = nullptr;
+    const float *from = nullptr;
+    float t = 1, before = 1;
+};
+
 // What the helpers make of a picture's people.
 struct PeopleWork {
     std::shared_ptr<People> now, before;
+    PeopleWay way;
     float to_world[4][4] = {}, was[4][4] = {}, eye[3] = {}, A = 0, B = 0;  // the camera, as fx.wgsl has it (0-3, 4-7, 11, 10)
     std::uint32_t caster_z = ~0u;  // farther than this nobody casts a shadow; ~0: no shadows wanted
     bool moves_wanted = false;
@@ -163,15 +174,51 @@ struct PeopleWork {
     PeopleWork(const PeopleWork &) = delete;
     ~PeopleWork() { pieces.wait(); }  // the helpers write into it
 
+    // A triangle's corners at part `t` of the way. False: one of them is behind the camera there.
+    bool put(const PersonTri &p, float t, std::uint32_t *xy, std::uint32_t *z) const {
+        typedef float F4 __attribute__((vector_size(16)));
+        for (int k = 0; k < 3; ++k) {
+            const std::uint32_t n = p.from[k] & 0x7FFFFFu;
+            if (!n || t >= 1.0f) {
+                xy[k] = p.x[k] | static_cast<std::uint32_t>(p.y[k]) << 16, z[k] = p.z[k];
+                continue;
+            }
+            const float w = way.corners[n - 1].w;
+            F4 was_there;
+            std::memcpy(&was_there, way.from + static_cast<std::size_t>(n - 1) * 4, 16);
+            const F4 there = F4{static_cast<float>(p.x[k]) * 0.0625f * w, static_cast<float>(p.y[k]) * 0.0625f * w, static_cast<float>(p.z[k]) * w, w};
+            const F4 here = was_there + (there - was_there) * F4{t, t, t, t};
+            const float q = 1.0f / here[3], x = here[0] * q * 16.0f + 0.5f, y = here[1] * q * 16.0f + 0.5f, deep = here[2] * q + 0.5f;
+            if (!(here[3] > 1e-6f) || !(x >= 0.0f && x < 65536.0f && y >= 0.0f && y < 65536.0f && deep >= 0.0f && deep < 4294967040.0f)) return false;
+            xy[k] = static_cast<std::uint32_t>(x) | static_cast<std::uint32_t>(y) << 16, z[k] = static_cast<std::uint32_t>(deep);
+        }
+        return true;
+    }
+
     void cast(std::size_t from, std::size_t to, Part &out) const {
         out.casters.resize((to - from) * 6);
         std::uint32_t *w = out.casters.data();
         for (std::size_t i = from; i < to; ++i) {
             const PersonTri &t = now->list[i];
             if (std::max({t.z[0], t.z[1], t.z[2]}) < caster_z) continue;  // too far off
-            for (int k = 0; k < 3; ++k) *w++ = t.x[k] | static_cast<std::uint32_t>(t.y[k]) << 16, *w++ = t.z[k];
+            std::uint32_t xy[3], z[3];
+            if (!put(t, way.t, xy, z)) continue;
+            for (int k = 0; k < 3; ++k) *w++ = xy[k], *w++ = z[k];
         }
         out.casters.resize(static_cast<std::size_t>(w - out.casters.data()));
+    }
+
+    // The same as find(), for a picture of a tape: there everybody's way is known.
+    void follow(std::size_t from, std::size_t to, Part &out) const {
+        out.moves.resize((to - from) * 9);
+        std::uint32_t *w = out.moves.data();
+        for (std::size_t i = from; i < to; ++i) {
+            const PersonTri &t = now->list[i];
+            std::uint32_t xy[3], z[3], old_xy[3], old_z[3];
+            if (!put(t, way.t, xy, z) || !put(t, way.before, old_xy, old_z)) continue;
+            for (int k = 0; k < 3; ++k) *w++ = xy[k], *w++ = z[k], *w++ = old_xy[k];
+        }
+        out.moves.resize(static_cast<std::size_t>(w - out.moves.data()));
     }
 
     // For each triangle the same one of the picture before. They come in the same order, person by person, so mostly the place in the list tells;
@@ -220,13 +267,18 @@ struct PeopleWork {
 
     void start() {
         const std::size_t n = now->count, hands = static_cast<std::size_t>(Crew::get().hands()), step = std::max<std::size_t>((n / (hands + 1) + 64) & ~std::size_t{63}, 4096);
-        const bool find_them = moves_wanted && before && before->count, cast_them = caster_z != ~0u;
+        const bool follow_them = moves_wanted && way.corners, find_them = !follow_them && moves_wanted && before && before->count, cast_them = caster_z != ~0u;
+        if (find_them && !before->asked) {
+            before->asked = true;
+            before->sorted.add([p = before] { p->sort(); });
+        }
         parts.resize(n ? (n + step - 1) / step : 0);
-        if (!find_them && !cast_them) return;
+        if (!find_them && !follow_them && !cast_them) return;
         for (std::size_t i = 0; i < parts.size(); ++i)
-            pieces.add([this, i, step, n, find_them, cast_them] {
+            pieces.add([this, i, step, n, find_them, follow_them, cast_them] {
                 const std::size_t from = i * step, to = std::min(n, from + step);
                 if (cast_them) cast(from, to, parts[i]);
+                if (follow_them) follow(from, to, parts[i]);
                 if (find_them) {
                     before->sorted.wait();
                     find(from, to, parts[i]);
@@ -249,8 +301,9 @@ struct PeopleWork {
 void people_done(PeopleWork &w, bool follow) {
     w.now = g_people_now;
     w.before = follow ? g_people_before : nullptr;
-    if (follow) {
+    if (follow && !g_writing) {
         const std::shared_ptr<People> p = g_people_now;
+        p->asked = true;
         p->sorted.add([p] { p->sort(); });
     }
     if (g_people_before) g_people_spare.push_back(std::move(g_people_before));
@@ -263,7 +316,7 @@ void people_done(PeopleWork &w, bool follow) {
             g_people_spare.erase(g_people_spare.begin() + static_cast<std::ptrdiff_t>(i));
         }
     if (!g_people_now) g_people_now = std::make_shared<People>();
-    g_people_now->count = 0;
+    g_people_now->count = 0, g_people_now->asked = false;
 }
 
 // The parts one after the other into a buffer of the graphics card, from `at` on.

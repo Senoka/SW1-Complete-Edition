@@ -208,7 +208,6 @@ struct GraphicsSettings {
     int camera_height = 0;       // degrees that camera stands higher, 0 to 45
     int turn_lock = 1;           // 1: the game's own, an attack turns to an enemy close by; 0: the player's go where the stick points
     int center_camera = 0;       // 1: L1 swings the camera behind the player
-    int upscaling = 0;           // 1: FSR, 2: DLSS (effects.hpp)
     int v_sync = 1;              // 0: pictures do not wait for the screen
     int buttons = 0;             // which controller's the game shows: 0 the one in use, 1 PlayStation, 2 Xbox (buttons.cpp)
     int right_stick = 0;         // the right stick moves the camera: 0 not at all (the game's own), 1 slowly, 2, 3 fast (camera.cpp)
@@ -243,6 +242,9 @@ void flush_memory_card(bool hurry = false);
 // A copy of the memory card as the game sees it now (the file may be up to 50 frames behind). false when no card is in use. With
 // wait false the card is given up after a moment if a card command holds it.
 bool memory_card_image(std::vector<std::uint8_t> &out, bool wait);
+// Another card's content in its place (a save was copied onto it, card_import.cpp). The game finds a changed card, as after one was taken out and put in; the file
+// is written soon after, with a backup of the old one first. false: no card, or this is none.
+bool change_memory_card(const std::vector<std::uint8_t> &card);
 // For a crash handler (runtime/src/iop/sio2.cpp): the newest card goes to "<card>.crash.ps2" beside the card file, never over it.
 // Returns 0 when the card had not changed since it was last written, 1 when the copy was written (`where`, if not null, names it),
 // 2 when the card was busy, 3 when the copy could not be written. It prints nothing.

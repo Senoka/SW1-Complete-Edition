@@ -13,17 +13,19 @@ namespace {
 struct CrowdStrip {
     std::uint32_t setup = 0, scissor_x = 0, scissor_y = 0, corners = 0;
     int ofx = 0, ofy = 0;
+    std::uint32_t source = 0;  // the first corner's number (tape.inl), 0: none has one
     std::uint64_t tex0 = 0;
     std::uint32_t zbp = 0, fbw = 0, zpsm = 0;
     const std::uint8_t *metal = nullptr;
     std::uint8_t half = 0, fog = 0;
-    bool smooth = false, own_fog = false, person = false, depth = false, list = false;  // list: three corners for each triangle, not a strip
+    bool smooth = false, own_fog = false, person = false, depth = false, shifts = false, list = false;  // list: three corners for each triangle, not a strip
 };
 struct CrowdChunk {
     std::vector<CrowdStrip> strips;
     std::unique_ptr<std::uint8_t[]> corners;  // 48 bytes each, as they came: s t q, colour, x y z fog
     std::size_t used = 0, room = 0, most = 0;
     const CrowdChunk *before = nullptr;
+    std::uint32_t *sides = nullptr;   // of a tape: what goes beside the shapes (Shapes::side)
     std::uint32_t *shapes = nullptr;  // where the open batch's records are, and the people's list
     PersonTri *people = nullptr;
     // what comes of it
@@ -50,9 +52,11 @@ void CrowdChunk::work() {
     static thread_local std::vector<Vertex> v;
     static thread_local std::vector<std::uint32_t> records;
     static thread_local std::vector<PersonTri> seen;
+    static thread_local std::vector<std::uint32_t> beside;
     if (records.size() < (most + 1) * kPrimWords) records.resize((most + 1) * kPrimWords);
     if (seen.size() < most + 1) seen.resize(most + 1);
-    std::uint32_t *out = records.data();
+    if (sides && beside.size() < (most + 1) * 4) beside.resize((most + 1) * 4);
+    std::uint32_t *out = records.data(), *side = beside.data();
     std::size_t men = 0;
     drawn = skipped[0] = skipped[1] = skipped[2] = 0;
     pages = {};
@@ -70,7 +74,7 @@ void CrowdChunk::work() {
             p.r = static_cast<std::uint8_t>(w[4]), p.g = static_cast<std::uint8_t>(w[5]), p.b = static_cast<std::uint8_t>(w[6]), p.a = static_cast<std::uint8_t>(w[7]);
             p.x = w[8] & 0xFFFFu, p.y = w[9] & 0xFFFFu;
             p.z = s.own_fog ? (w[10] >> 4) & 0xFFFFFFu : w[10];
-            p.f = s.own_fog ? static_cast<std::uint8_t>(w[11] >> 4) : s.fog;
+            p.last(s.own_fog ? static_cast<std::uint8_t>(w[11] >> 4) : s.fog, s.source ? s.source + i : 0u);
             if (w[11] >> 15 & 1u) {  // ends no triangle
                 ++skipped[s.own_fog ? 0 : 1];
                 continue;
@@ -82,8 +86,14 @@ void CrowdChunk::work() {
             if (s.person && person_of(seen[men], t, s.tex0)) ++men;
             int b[4];
             if (!prim_setup::triangle(out, b, t, s.ofx, s.ofy, samples, s.scissor_x, s.scissor_y, false, s.smooth)) continue;
+            const bool moves = sides && tape_reach(side, b, t, 3, false, s.shifts, s.ofx, s.ofy, s.scissor_x, s.scissor_y);
             if (b[0] > b[2] || b[1] > b[3]) continue;
             if (s.depth) add_pages(pages, s.zbp, s.fbw, s.zpsm, b[0], b[1], b[2], b[3]);
+            if (sides) {
+                if (moves) out[1] |= kMoves;
+                else side[0] = side[1] = side[2] = side[3] = 0;
+                side += 4;
+            }
             if (s.metal) out[1] |= fx_metal_at(t, s.tex0, s.metal, s.half) << 16;
             out[0] = s.setup;
             out[2] = static_cast<std::uint32_t>(b[0]) | static_cast<std::uint32_t>(b[1]) << 16;
@@ -99,6 +109,7 @@ void CrowdChunk::work() {
     counted.store(1, std::memory_order_release);
     counted.notify_all();
     if (words) std::memcpy(shapes + shape * kPrimWords, records.data(), words * 4);
+    if (words && sides) std::memcpy(sides + shape * 4, beside.data(), words / kPrimWords * 16);
     if (men) std::memcpy(static_cast<void *>(people + man), seen.data(), men * sizeof(PersonTri));
     done.store(1, std::memory_order_release);
     done.notify_all();
@@ -216,6 +227,7 @@ bool crowd_strip(const State &st, const std::uint8_t *data, std::uint32_t corner
         People &men = *g_people_now;
         if (men.count > 300000) return false;
         if (b.prims.words.used + 65536 * kPrimWords > b.prims.words.capacity) b.prims.grow(65536 * kPrimWords);
+        if (g_writing) b.prims.side_room();
         if (men.count + 65536 > men.list.size()) men.list.resize(std::max<std::size_t>(men.list.size() * 2, men.count + 131072));
     }
 
@@ -251,7 +263,7 @@ bool crowd_strip(const State &st, const std::uint8_t *data, std::uint32_t corner
         k.strips.clear();
         k.used = 0, k.most = 0;
         k.before = q.sent ? q.chunks[q.sent - 1].get() : &q.start;
-        k.shapes = b.prims.data(), k.people = g_people_now->list.data();
+        k.shapes = b.prims.data(), k.sides = g_writing ? b.prims.sides() : nullptr, k.people = g_people_now->list.data();
         k.counted.store(0, std::memory_order_relaxed), k.done.store(0, std::memory_order_relaxed);
     }
     CrowdChunk &k = *q.open;
@@ -267,7 +279,8 @@ bool crowd_strip(const State &st, const std::uint8_t *data, std::uint32_t corner
     CrowdStrip s;
     s.setup = mine, s.scissor_x = setup[10], s.scissor_y = setup[11], s.corners = corners;
     s.ofx = static_cast<int>(c.xyoffset & 0xFFFFu), s.ofy = static_cast<int>((c.xyoffset >> 32) & 0xFFFFu);
-    if (g_up_moving) up_shift(setup, flags, s.ofx, s.ofy);
+    if (g_up_moving) s.shifts = up_shift(setup, flags, s.ofx, s.ofy) && g_writing;
+    s.source = g_source;
     s.tex0 = c.tex0;
     s.zbp = b.zbp, s.fbw = b.fbw, s.zpsm = b.zpsm;
     if (g_fx_metal && g_fx_people) s.metal = fx_metal_sheet(c.tex0, flags, s.half);

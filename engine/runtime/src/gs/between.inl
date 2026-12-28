@@ -6,7 +6,11 @@
 // what is not found again is taken to stand still in the world. Then the picture is drawn once for each moment the screen wants, the corners put
 // between the two on the way (as x w, y w, z w, w, so it is a straight way through the world, not over the screen).
 //
-// All that comes after (batches, effects, upscalers, the game's own copies of the picture) sees ordinary pictures. What has to be done at once (the
+// Its shapes are built only once (gpu/tape.inl): they and all that was handed to the card with them stay there, and for each moment the card itself puts the
+// corners in their places and draws. A further picture costs this thread 0.2 to 0.6 ms that way instead of 5 to 7. What the tape cannot take
+// (runs of tests, a frame that reads the picture memory) is worked off again for each picture, as before.
+//
+// All that comes after (batches, effects, the game's own copies of the picture) sees ordinary pictures. What has to be done at once (the
 // game reads the picture memory, a state is saved) ends it for that frame: what is kept is worked off, the rest goes the old way.
 
 }  // namespace ps2::gs
@@ -19,6 +23,7 @@ Screen g_screen;
 int g_part = 0;
 float g_behind = 0;
 std::atomic<int> g_rate{0};
+std::atomic<float> g_extra{0.0f};
 std::atomic<float> g_pictures{1.0f};
 constexpr double kStep = 1001.0 / 60000.0 * 1e9;  // the game's frame in ns
 }  // namespace
@@ -29,6 +34,7 @@ void screen(const Screen &s) {
 }
 int part() { return g_part; }
 float behind() { return g_behind; }
+float extra_ms() { return g_extra.load(std::memory_order_relaxed); }
 float pictures() { return g_pictures.load(std::memory_order_relaxed); }
 int rate() { return g_rate.load(std::memory_order_relaxed); }
 bool marks() {
@@ -92,10 +98,14 @@ const Layout &layout_of(std::uint32_t flg, std::uint32_t nreg, std::uint64_t reg
 }
 
 // ---- a picture's work
-struct Corner {  // as the game sent it; w is 1 / q (1 where there is none)
+#ifdef PS2_GPU
+using Corner = gpu::TapeCorner;
+#else
+struct Corner {
     std::uint32_t x, y, z;
     float s, t, w, q;
 };
+#endif
 using Four = float __attribute__((vector_size(16)));
 struct Strip {
     std::uint32_t at, corners, first;  // its data in `bytes`; how many corners; its first in `corner`
@@ -138,7 +148,7 @@ struct Take {
     std::vector<std::int32_t> head;
     DisplayRegs regs{};
     std::uint32_t number = 0;
-    std::uint64_t started = 0, arrived = 0;
+    std::uint64_t started = 0, arrived = 0, planned = 0;
     bool once = false;                 // holds something that can be done only once
     bool placed = false;               // the corners in `bytes` are not the game's own at the moment
     bool looks_back = false;           // lays the picture before over itself (the flash of a musou, blurs)
@@ -187,6 +197,7 @@ void write_seen(Take &k, const std::uint8_t *q, std::uint32_t at) {
     const std::uint32_t reg = load<std::uint32_t>(q + 8) & 0xFFu;
     const std::uint64_t value = load<std::uint64_t>(q);
     if (reg == 0x06 || reg == 0x07) g_tex[reg - 6] = tex_of(value);
+    else if (reg == 0x53 && (value & 3u) == 1) k.once = true;  // the game reads the picture memory
     else if (reg == effects::kRegister && value >> 48 == effects::kTag) {
         const std::uint32_t i = static_cast<std::uint32_t>(value >> 32) & 0xFFFFu;
         if (i == effects::kPeopleBegin) k.begins.push_back({at, static_cast<std::uint32_t>(value)});
@@ -572,18 +583,21 @@ void put_registers(Registers &r) {
     gif::readers(r.readers, false);
     ++g_setup_generation;
 }
-void work_messages(const Take &k) {
-    for (const Message &m : k.messages) switch (m.type) {
-        case queue::kGif: gif::render(static_cast<int>(m.arg0), k.bytes.get() + m.at, m.arg1); break;
-        case queue::kGifReset: gif::render_reset(); break;
-        case queue::kVblank:
-            trace::frame_start(m.arg0);
+void work_message(const Take &k, const Message &m) {
+    switch (m.type) {
+    case queue::kGif: g_source = 0, gif::render(static_cast<int>(m.arg0), k.bytes.get() + m.at, m.arg1); break;
+    case queue::kGifReset: gif::render_reset(); break;
+    case queue::kVblank:
+        trace::frame_start(m.arg0);
 #ifdef PS2_GPU
-            if (gpu_on()) gpu::flush();
+        if (gpu_on()) gpu::flush();
 #endif
-            break;
-        default: break;
-        }
+        break;
+    default: break;
+    }
+}
+void work_messages(const Take &k) {
+    for (const Message &m : k.messages) work_message(k, m);
 }
 
 // `again`: this picture has been drawn before, at another moment. Where it lays the one before over itself, that has to be the game's own last one each
@@ -606,41 +620,116 @@ void work_off(const Take &k, bool again = false) {
     work_messages(k);
 }
 
+// ---- drawn from a tape: worked off once, as the game sent it, with each corner that moves numbered; the graphics card puts them where they are at each
+// moment (gpu/tape.inl)
+const Take *g_taped = nullptr;
+std::size_t g_taped_next = 0;
+
+void from_tape(const Take &k, float t, bool last) {
+#ifdef PS2_GPU
+    static std::vector<gpu::TapeCamera> cameras;
+    cameras.resize(k.cameras.size());
+    for (std::size_t i = 0; i < cameras.size(); ++i) {
+        const Camera &c = k.cameras[i];
+        gpu::TapeCamera &to = cameras[i];
+        to.good = c.good;
+        for (int j = 0; j < 16; ++j) to.matrix[j] = c.m_before[j] + (c.m[j] - c.m_before[j]) * t;
+        for (int j = 0; j < 3; ++j) to.target[j] = c.target_before[j] + (c.target[j] - c.target_before[j]) * t;
+    }
+    gpu::tape_play(t, last, cameras.data(), cameras.size());
+#endif
+}
+
+// `compare` runs on a thread of its own, while the drawing thread goes on.
+class Beside {
+public:
+    void start(std::function<void()> work) {
+        {
+            const std::lock_guard<std::mutex> hold(lock_);
+            work_ = std::move(work), done_ = false;
+        }
+        if (!running_) running_ = true, std::thread([this] { run(); }).detach();
+        else come_.notify_one();
+    }
+    bool done() {
+        const std::lock_guard<std::mutex> hold(lock_);
+        return done_;
+    }
+    void wait() {
+        std::unique_lock<std::mutex> hold(lock_);
+        gone_.wait(hold, [this] { return done_; });
+    }
+
+private:
+    void run() {
+        std::unique_lock<std::mutex> hold(lock_);
+        for (;;) {
+            come_.wait(hold, [this] { return !done_; });
+            hold.unlock();
+            work_();
+            hold.lock();
+            done_ = true;
+            gone_.notify_all();
+        }
+    }
+    std::mutex lock_;
+    std::condition_variable come_, gone_;
+    std::function<void()> work_;
+    bool done_ = true, running_ = false;
+} &g_beside = *new Beside;  // never torn down: its thread may still wait as the program ends
+
 // ---- the pictures and their moments
+// While the pictures of one frame go out, the next frame is made ready in the time between them (`coming`): found again, put on the tape piece by piece. So
+// neither has to fit into the gap between two pictures. How many there are goes by what a frame and a picture cost here and by whether they come in time;
+// where not even a few more than the game's own can be had, all of this rests, and the game runs as without FPS UNLOCK.
 struct Tween {
-    std::unique_ptr<Take> filling, playing, before;
-    std::deque<std::unique_ptr<Take>> ready;
+    std::unique_ptr<Take> filling, coming, playing, before;  // on its way in; being made ready; on the screen; the last one done with
+    std::deque<std::unique_ptr<Take>> ready;                 // whole, but not begun
     std::vector<std::unique_ptr<Take>> spare;
+    enum Stage { kNew, kWriting, kWritten, kPlain } stage = kNew;  // of `coming`; kPlain: it is not for a tape
+    bool asked = false;      // `compare` was started for it, and leaves what it found here
+    Found found;
+    std::size_t told = 0;    // how many of its messages are on the tape
     Registers registers;
     bool at_start = true;    // the last message worked off was a "present": only there it may begin
     bool old_way = false;    // the rest of this frame goes the old way
     int count = 1, at = 0;   // the pictures of `playing`, the next of them
     float part[8] = {};
     std::uint64_t moment[8] = {};
-    bool drawn = false;      // the next one is drawn and waits for its moment
+    bool drawn = false;      // (without a tape) the next one is drawn and waits for its moment
+    bool taped = false;      // `playing` is on the tape
     // times, ns
-    double now_many = 1;         // pictures a frame, on average
-    double lag = 0, each = 2e6;  // from the start of a frame to its first picture; the work for one picture
-    double needs[120] = {};
+    double now_many = 1;     // pictures a frame, on average
+    double lag = 0;          // from the start of a frame to its first picture
+    double frame = 0, each = 7e5, pause = 2e5;  // this thread's work for a frame, however many pictures; for each of them; for leaving off
+    double needs[120] = {}, costs[32] = {};
     unsigned need_at = 0;
-    std::uint64_t spent = 0, next_refresh = 0;
-    bool follows = false;
-    int steps = 0;           // whole refreshes in `lag`
-    int pictures = 2;        // a frame, now
-    unsigned calm = 0;
-    // pictures that keep coming late (a weak card): fewer of them for a while
-    int most = 8;
-    unsigned seen = 0, behind = 0;
-    std::uint64_t most_until = 0, hold = 10000000000ull;
+    std::uint64_t spent = 0, spent_playing = 0, next_refresh = 0;  // on `coming` so far, and on what is on the screen now
+    // the pace: 0 is as fast as the screen, each step up is slower
+    int pace = 0, forced_pace = 0;
+    bool changed = false;
+    unsigned calm = 0, frames = 0, in_a_row = 0;
+    unsigned seen = 0, behind = 0;  // pictures, and those that came late, lately
+    std::uint64_t pace_until = 0, pace_hold = 10000000000ull;
+    std::uint64_t rest_until = 0, rest_soonest = 0, rest_hold = 5000000000ull, began = 0;
+    std::uint32_t rest_frame = 0;
+    std::uint64_t rest_look = 0;
+    int rest_looks = 0;
+    double rest_ms = 0, rest_plain = 0, rest_share = 1;  // this thread's work so far; for a frame without all this, right after it was given up; the share of that at which it is tried again
     // for the log
     Found sums;
-    unsigned takes = 0, shown = 0, late = 0;
+    std::uint64_t taking = 0, writing = 0;
+    unsigned takes = 0, shown = 0, late = 0, left_out = 0;
     double worst = 0;
     std::uint64_t logged = 0;
 } g_tween;
 
 int forced() {  // PS2_BETWEEN=<pictures a frame>: always, and without waiting (runs without a window)
     static const int n = std::clamp(std::atoi(os::env("PS2_BETWEEN").c_str()), 0, 8);
+    return n;
+}
+int slices() {  // PS2_BETWEEN_SLICE=<messages>, with PS2_BETWEEN: before each picture that many of the next frame go on the tape
+    static const int n = std::max(0, std::atoi(os::env("PS2_BETWEEN_SLICE").c_str()));
     return n;
 }
 bool same_place() {  // PS2_BETWEEN_SAME=1: every picture is the game's own, drawn again (does that change anything?)
@@ -670,7 +759,7 @@ std::unique_ptr<Take> new_take() {
     return t;
 }
 void done_with(std::unique_ptr<Take> &t) {
-    if (t && g_tween.spare.size() < 4) g_tween.spare.push_back(std::move(t));
+    if (t && g_tween.spare.size() < 5) g_tween.spare.push_back(std::move(t));
     t.reset();
 }
 
@@ -679,7 +768,10 @@ bool take_in() {
     Tween &g = g_tween;
     queue::Header h;
     const std::uint8_t *payload = nullptr;
-    while (queue::render().peek(h, payload)) {
+    if (!queue::render().peek(h, payload)) return true;
+    const std::uint64_t from = now_ns();
+    bool all = true;
+    while (all && queue::render().peek(h, payload)) {
         trip::serve_all();
         if (!g.filling) g.filling = new_take();
         Take &k = *g.filling;
@@ -701,11 +793,69 @@ bool take_in() {
             whole(k);
             g.ready.push_back(std::move(g.filling));
             break;
-        default: return false;
+        default: all = false; continue;
         }
         queue::render().pop(h);
     }
+    const std::uint64_t took = now_ns() - from;
+    g.spent += took, g.taking += took;
+    return all;
+}
+
+// ---- making the next frame ready
+bool begin_tape(Take &k) {
+#ifdef PS2_GPU
+    if (!gpu_on() || cpu_raster() || k.once || trace::any()) return false;
+    k.from.resize(k.corners.size());
+    if (!gpu::tape_begin(k.looks_back, k.corners.data(), reinterpret_cast<const float *>(k.from.data()), static_cast<std::uint32_t>(k.corners.size()))) return false;
+    g_taped = &k, g_taped_next = 0;
     return true;
+#else
+    return false;
+#endif
+}
+// Its messages from the one numbered `next` on, until that time or `most` of them. True: all of them are on the tape.
+bool write_tape(Take &k, std::size_t &next, std::uint64_t until, std::size_t most) {
+#ifdef PS2_GPU
+    const auto no_numbers = [] { for (Vertex &v : g_state.queue) v.last(v.f, 0); };
+    if (!next) no_numbers();
+    gpu::tape_resume();
+    g_sources = true;
+    for (std::size_t n = 0; next < k.messages.size() && n < most; ++n) {
+        work_message(k, k.messages[next++]);
+        if ((n & 3u) == 3 && now_ns() >= until) break;
+    }
+    g_sources = false, g_source = 0;
+    if (next < k.messages.size()) {
+        gpu::tape_pause();
+        return false;
+    }
+    no_numbers();
+    g_taped = nullptr;
+    gpu::tape_end();
+#endif
+    return true;
+}
+
+void prepare(std::uint64_t until, std::size_t most = ~std::size_t{0}) {
+    Tween &g = g_tween;
+    Take &k = *g.coming;
+    const std::uint64_t from = now_ns();
+    if (g.stage == Tween::kNew) {
+        g.told = 0;
+        g.stage = Tween::kPlain;
+        if (!k.once) {
+            if (g.asked) g_beside.wait();
+            const Found f = g.asked ? g.found : Found{};
+            g.asked = false;
+            g.sums.again += f.again, g.sums.in_order += f.in_order, g.sums.stand += f.stand, g.sums.lost += f.lost, g.sums.still += f.still, g.sums.ms += f.ms;
+            if (forced() != 1 && begin_tape(k)) g.stage = Tween::kWriting;
+        }
+    }
+    const std::uint64_t begun = now_ns();
+    if (g.stage == Tween::kWriting && write_tape(k, g.told, until, most)) g.stage = Tween::kWritten;
+    g.writing += now_ns() - begun;
+    g.spent += now_ns() - from;
 }
 
 template <class Show> void show(Take &k, bool last, const Show &on_present) {
@@ -722,6 +872,8 @@ template <class Show> void show(Take &k, bool last, const Show &on_present) {
 // Everything kept is worked off as the game sent it; from here on this frame goes the old way.
 template <class Show> void settle(const Show &on_present) {
     Tween &g = g_tween;
+    if (g.asked) g_beside.wait(), g.asked = false;
+    ps2::between::g_behind = 0;
     const auto plain = [&](std::unique_ptr<Take> &k, bool again) {
         if (again) put_registers(g.registers);
         place(*k, 1.0f, true);
@@ -729,97 +881,210 @@ template <class Show> void settle(const Show &on_present) {
         show(*k, true, on_present);
         done_with(k);
     };
+    const auto played = [&](std::unique_ptr<Take> &k) {
+        from_tape(*k, 1.0f, true);
+        show(*k, true, on_present);
+        done_with(k);
+    };
     if (g.playing) {
-        if (g.drawn && g.at + 1 == g.count) show(*g.playing, true, on_present), done_with(g.playing);
+        if (g.taped) played(g.playing);
+        else if (g.drawn && g.at + 1 == g.count) show(*g.playing, true, on_present), done_with(g.playing);
         else plain(g.playing, g.at > 0 || g.drawn);
+    }
+    if (g.coming) {
+        if (g.stage == Tween::kWriting) prepare(~0ull);  // (what is begun has to be done: the drawing goes by it already)
+        if (g.stage == Tween::kWritten) {
+#ifdef PS2_GPU
+            gpu::tape_turn();
+#endif
+            played(g.coming);
+        } else plain(g.coming, false);
     }
     for (auto &k : g.ready) plain(k, false);
     g.ready.clear();
     g.at_start = !g.filling;
     if (g.filling) work_off(*g.filling), done_with(g.filling);
+#ifdef PS2_GPU
+    if (gpu_on()) gpu::tape_rest();
+#endif
     done_with(g.before);
-    g.drawn = false, ps2::between::g_behind = 0;
+    g.taped = g.drawn = false, g.stage = Tween::kNew;
+    g.spent = 0, g.frames = 0;
     for (Reader &r : g_readers) r = {};
-    ps2::between::g_rate.store(0, std::memory_order_relaxed), ps2::between::g_pictures.store(1.0f, std::memory_order_relaxed);
+    ps2::between::g_rate.store(0, std::memory_order_relaxed), ps2::between::g_pictures.store(1.0f, std::memory_order_relaxed), ps2::between::g_extra.store(0.0f, std::memory_order_relaxed);
+}
+
+// ---- how many pictures, and when
+struct Beat {
+    double between = 0;       // two pictures, ns; 0: at this pace there is nothing to gain
+    int n = 0;                // so many a frame, all alike; 0: as the refreshes fall
+};
+struct Clock {
+    bool known = false, follows = false;
+    std::uint64_t vblank = 0, refresh = 0;
+    double step = 0, hz = 0;
+    bool waits = false;
+};
+Beat beat(const Clock &c, int pace) {
+    if (c.known && !c.follows) {  // the screen's own beat, 144 or 75 a second: every refresh, every second one, ...
+        const double r = static_cast<double>(c.refresh) * (pace + 1);
+        return c.step / r > 1.15 ? Beat{r, 0} : Beat{};
+    }
+    const int fastest = c.waits ? (c.hz > 0 ? std::clamp(static_cast<int>(std::lround(c.hz * c.step / 1e9)), 1, 8) : 1) : 4;
+    int n = fastest;
+    for (int left = pace; left > 0 && n > 1; --left)
+        do --n;
+        while (n > 1 && c.waits && fastest % n);  // (on a screen that is waited for, a picture stands for whole refreshes)
+    return n > 1 ? Beat{c.step / n, n} : Beat{};
+}
+
+void rest(std::uint64_t now, const char *why) {
+    Tween &g = g_tween;
+    if (now - g.began > 60000000000ull) g.rest_hold = 5000000000ull;  // (it went well for long: something else has come up)
+    g.rest_until = now + g.rest_hold, g.rest_soonest = now + 5000000000ull;
+    g.rest_hold = std::min<std::uint64_t>(g.rest_hold * 2, 80000000000ull);
+    g.rest_looks = 0, g.rest_plain = 0;
+    g.rest_share = g.pace || !(g.frame > 0) ? 0.85 : std::clamp((0.9 * ps2::between::kStep - 1.2 * g.each) / g.frame, 0.4, 0.9);
+    if (log_on())
+        std::fprintf(stderr, "[between] %.1f: rests for %.0f s, %s: a frame %.2f ms, a picture %.2f ms, the card %.2f ms, %u of %u late, pace %d\n", static_cast<double>(now % 100000000000ull) / 1e6, static_cast<double>(g.rest_until - now) / 1e9, why, g.frame / 1e6, g.each / 1e6,
+#ifdef PS2_GPU
+                     gpu::picture_ms(),
+#else
+                     0.0,
+#endif
+                     g.behind, g.seen, g.pace);
+}
+
+// After it was given up: tried again after 5, 10, 20 ... 80 seconds, or as soon as a frame costs this thread clearly less than it did then.
+bool resting() {
+    Tween &g = g_tween;
+    if (!g.rest_until) return false;
+    const std::uint32_t n = g_presented.load(std::memory_order_relaxed);
+    if (g.rest_looks && n - g.rest_frame < 60) return true;
+    const double ms = ps2::pace_log::drawing_ms(), each = g.rest_looks ? (ms - g.rest_ms) / (n - g.rest_frame) : 0;
+    const std::uint64_t now = now_ns();
+    const double took = g.rest_looks ? static_cast<double>(now - g.rest_look) / (n - g.rest_frame) : 0;
+    g.rest_ms = ms, g.rest_frame = n, g.rest_look = now;
+    if (++g.rest_looks == 3) g.rest_plain = each;  // (the first second still holds the change)
+    if (took > 1.03 * ps2::between::kStep) return true;  // the game's own pictures are already too much here: more would only slow it down
+#ifdef PS2_GPU
+    if (gpu::picture_ms() * 1e6 > 0.85 * ps2::between::kStep) return true;
+#endif
+    if (now < g.rest_until && (g.rest_looks < 4 || now < g.rest_soonest || !(g.rest_plain > 0) || each > g.rest_plain * g.rest_share)) return true;
+    if (log_on()) std::fprintf(stderr, "[between] %.1f: tries again: a frame took %.2f ms without, now %.2f\n", static_cast<double>(now % 100000000000ull) / 1e6, g.rest_plain, each);
+    g.rest_until = 0;
+    return false;
 }
 
 // How many pictures this one gets, where each stands and when it is shown.
 void plan(Take &k) {
     Tween &g = g_tween;
+    const std::uint64_t now = now_ns();
     g.at = 0, g.count = 1, g.drawn = false, g.part[0] = 1.0f, g.moment[0] = 0;
+    if (!g.frames++) {  // it begins (again)
+        g.began = now, g.lag = 0, g.pace = g.forced_pace = 0, g.in_a_row = 0, g.changed = false, g.calm = g.seen = g.behind = 0, g.need_at = 0, g.next_refresh = 0, g.pace_until = 0, g.pace_hold = 10000000000ull;
+        std::fill(std::begin(g.needs), std::end(g.needs), 0.0);
+    } else {  // what two thirds of the last 32 stayed below (the first few make buffers and programs, and say nothing)
+        const unsigned n = std::clamp(g.frames, 4u, 35u) - 3;
+        g.costs[(g.frames < 4 ? 0 : g.frames - 4) % 32] = static_cast<double>(std::min<std::uint64_t>(g.spent, 50000000));
+        double sorted[32];
+        std::copy_n(g.costs, n, sorted);
+        std::nth_element(sorted, sorted + n * 2 / 3, sorted + n);
+        g.frame = sorted[n * 2 / 3];
+    }
+    g.spent = 0;
+    const bool settled = g.frames > 60;
+    // Not for this PC, or not here: that shows within a few frames, and must not hold the game up for longer.
+    // (Another one waiting is no sign of it by itself: with a long lag the next frame is there before this one's first picture is due.)
+    const bool waiting = !g.ready.empty() && (!k.started || static_cast<double>(now) - static_cast<double>(k.started) > g.lag + ps2::between::kStep);
+    g.in_a_row = waiting ? g.in_a_row + 1 : 0;
+    if (!forced() && ((g.frames > 6 && g.frame + g.each > 0.97 * ps2::between::kStep) || g.in_a_row > 6)) {
+        rest(now, g.in_a_row > 6 ? "frames are waiting" : "a frame takes too long");
+        return;
+    }
     if (forced()) {
-        g.count = k.once ? 1 : forced();
+        static const bool taping = os::env("PS2_TAPE") != "0";
+        g.count = k.once || (taping && !g.taped) ? 1 : forced();
         for (int i = 0; i < g.count; ++i) g.part[i] = static_cast<float>(i + 1) / static_cast<float>(g.count), g.moment[i] = 0;
         return;
     }
-    if (!g.ready.empty() || k.once) return;  // another one is waiting already: only catch up
+    if (waiting) {  // only catch up
+        if (settled) g.seen += 2, g.behind += 2;
+        return;
+    }
     ps2::between::Screen screen;
     {
         const std::lock_guard<std::mutex> hold(ps2::between::g_screen_mutex);
         screen = ps2::between::g_screen;
     }
-    const bool waits = graphics_settings().v_sync != 0 || screen.pretended;
-    std::uint64_t vblank = 0, refresh = 0;
-    const bool known = waits && screen.timing && screen.timing(vblank, refresh) && refresh > 1000000;
-    const double step = screen.follows ? static_cast<double>(screen.follows) : ps2::between::kStep;
-    const double need = static_cast<double>(k.arrived) - static_cast<double>(k.started) + g.each * 1.2 + 4e5;
+    Clock c;
+    c.waits = graphics_settings().v_sync != 0 || screen.pretended, c.hz = screen.hz;
+    c.known = c.waits && screen.timing && screen.timing(c.vblank, c.refresh) && c.refresh > 1000000;
+    c.follows = c.known && screen.follows;
+    const double step = c.step = screen.follows ? static_cast<double>(screen.follows) : ps2::between::kStep;
+    const double need = static_cast<double>(now) - static_cast<double>(k.started) + g.each + 3e5;
     if (!k.started || need < 0 || need > 4 * step) return;  // nobody keeps time (no speed limit), or a long stop
-    // The lag: what all but the slowest two of the last 120 frames needed.
+
+    // The lag: what all but the slowest two of the last 120 frames needed. More than the game waits for would hold it up.
     g.needs[g.need_at++ % 120] = need;
     double sorted[120];
     std::copy(std::begin(g.needs), std::end(g.needs), sorted);
     std::nth_element(sorted, sorted + 117, sorted + 120);
-    const double aim = std::min(sorted[117], 2.5 * step);
+    const double aim = std::min(sorted[117], 1.6 * step);
     if (aim > g.lag) g.lag = aim;
     else g.lag = std::max(aim, g.lag - 20e3);
 
-    double can = std::max(1.0, 0.85 * step / g.each);
-    if (++g.seen >= 90) {
-        const std::uint64_t now = now_ns();
-        if (g.behind * 4 > g.seen && g.now_many > 1) g.most = std::max(1, static_cast<int>(g.now_many + 0.5) - 1), g.most_until = now + g.hold, g.hold = std::min<std::uint64_t>(g.hold * 2, 160000000000ull);
-        else if (g.most < 8 && now > g.most_until) g.most = 8;
-        else if (g.most == 8 && now > g.most_until + 60000000000ull) g.hold = 10000000000ull;
+    // The pace: late pictures slow it down for a while; what cannot be done at all is not tried.
+    if (g.seen >= 60) {
+        if (g.changed) g.changed = false;  // (the graphics card still had the pictures of the old pace to do)
+        else if (g.behind * 5 > g.seen && settled) ++g.pace, g.changed = true, g.pace_until = now + g.pace_hold, g.pace_hold = std::min<std::uint64_t>(g.pace_hold * 2, 160000000000ull);
+        else if (g.pace && now > g.pace_until) --g.pace;
+        else if (!g.pace && now > g.pace_until + 60000000000ull) g.pace_hold = 10000000000ull;
         g.seen = g.behind = 0;
     }
-    can = std::min(can, static_cast<double>(g.most));
-    if (known && !screen.follows) {
-        // The screen's own beat, 144 or 75 a second: a picture for each refresh, wherever that falls between two steps of the game.
-        const double r = static_cast<double>(refresh) * std::max(1.0, std::ceil(step / (static_cast<double>(refresh) * can) - 0.02));
-        const double from = static_cast<double>(k.started) + g.lag, to = from + step;
+    const auto fits = [&](const Beat &b, double share) { return g.frame + step / b.between * g.each < share * step; };
+    int pace = g.pace;
+    Beat b = beat(c, pace);
+    while (b.between > 0 && !fits(b, 0.92)) b = beat(c, ++pace);
+    if (pace > g.forced_pace) g.forced_pace = pace, g.calm = 0;  // slower at once, faster only after two calm seconds
+    else if (pace < g.forced_pace && (++g.calm > 120 || !settled)) g.forced_pace = pace, g.calm = 0;
+    else if (pace == g.forced_pace) g.calm = 0;
+    b = beat(c, g.forced_pace);
+    if (!(b.between > 0)) {
+        if (settled) rest(now, g.pace ? "they came late" : "a frame leaves no room for more pictures");
+        return;
+    }
+    const double from = static_cast<double>(k.started) + g.lag, to = from + step;
+    if (!g.taped) {  // cannot be drawn more than once: where its last one would be
+        g.moment[0] = static_cast<std::uint64_t>(to - b.between);
+        return;
+    }
+    if (!b.n) {
         double next = static_cast<double>(g.next_refresh);
-        if (next <= from || next > from + r * 1.5) {  // begins, or lost its place: the first refresh after, half of one early
-            const double base = static_cast<double>(vblank) + static_cast<double>(refresh) * 0.5;
-            next = base + std::ceil((from - base) / static_cast<double>(refresh) + 1e-6) * static_cast<double>(refresh);
+        const double base = static_cast<double>(c.vblank) + static_cast<double>(c.refresh) * 0.5;
+        if (next <= from || next > from + b.between * 1.5) {  // begins, or lost its place: the first refresh after, half of one early
+            next = base + std::ceil((from - base) / static_cast<double>(c.refresh) + 1e-6) * static_cast<double>(c.refresh);
         } else {  // drift between the two clocks
-            const double base = static_cast<double>(vblank) + static_cast<double>(refresh) * 0.5, off = (next - base) / static_cast<double>(refresh);
-            next -= (off - std::round(off)) * static_cast<double>(refresh) * 0.1;
+            const double off = (next - base) / static_cast<double>(c.refresh);
+            next -= (off - std::round(off)) * static_cast<double>(c.refresh) * 0.1;
         }
         int n = 0;
-        for (; next <= to && n < 8; next += r, ++n) g.part[n] = static_cast<float>((next - from) / step), g.moment[n] = static_cast<std::uint64_t>(next);
+        for (; next <= to && n < 8; next += b.between, ++n) g.part[n] = static_cast<float>((next - from) / step), g.moment[n] = static_cast<std::uint64_t>(next);
         g.next_refresh = static_cast<std::uint64_t>(next);
         if (n) g.count = n;
         else g.moment[0] = static_cast<std::uint64_t>(to);
         return;
     }
-    int n = waits ? (screen.hz > 0 ? std::clamp(static_cast<int>(std::lround(screen.hz * step / 1e9)), 1, 6) : 1) : 4;
-    int most = std::max(1, static_cast<int>(can));
-    while (most > 1 && n % most) --most;  // evenly: 4 or 2 of 4
-    if (n < most) most = n;
-    // down at once, up only after two calm seconds
-    if (most < g.pictures) g.pictures = most, g.calm = 0;
-    else if (most > g.pictures && ++g.calm > 120) g.pictures = most, g.calm = 0;
-    else if (most == g.pictures) g.calm = 0;
-    n = std::min(g.pictures, n);
     double lag = g.lag;
-    g.follows = screen.follows && known;
-    if (screen.follows && known) {  // the frames begin a sixteenth of a refresh after one: pictures go out in the middle
-        const double r = static_cast<double>(refresh), first = r * 7 / 16;
-        const int steps = std::max(0, static_cast<int>(std::ceil((g.lag - first) / r)));
-        if (steps > g.steps || g.lag < first + (g.steps - 1) * r - 3e5) g.steps = steps;
-        lag = first + g.steps * r;
+    if (c.follows) {  // the frames begin a sixteenth of a refresh after one: pictures go out in the middle
+        static int steps = 0;  // whole refreshes in `lag`
+        const double r = static_cast<double>(c.refresh), first = r * 7 / 16;
+        const int least = std::max(0, static_cast<int>(std::ceil((g.lag - first) / r)));
+        if (least > steps || g.lag < first + (steps - 1) * r - 3e5) steps = least;
+        lag = first + steps * r;
     }
-    g.count = n;
-    for (int i = 0; i < n; ++i) g.part[i] = static_cast<float>(i + 1) / static_cast<float>(n), g.moment[i] = k.started + static_cast<std::uint64_t>(lag + step * i / n);
+    g.count = b.n;
+    for (int i = 0; i < b.n; ++i) g.part[i] = static_cast<float>(i + 1) / static_cast<float>(b.n), g.moment[i] = k.started + static_cast<std::uint64_t>(lag + step * i / b.n);
 }
 
 void report() {
@@ -830,9 +1095,15 @@ void report() {
     if (seconds < 1.0) return;
     ps2::between::g_rate.store(static_cast<int>(g.shown / seconds + 0.5), std::memory_order_relaxed);
     if (log_on() && g.takes)
-        std::fprintf(stderr, "[between] %.0f pictures a second of %.0f; a frame: %u parts found again (%u in order), %u taken as standing, %u left, %u unmoved, %.2f ms to find them; a picture %.2f ms, lag %.1f ms, late %u, worst %.2f ms, at most %d%s\n",
-                     g.shown / seconds, g.takes / seconds, g.sums.again / g.takes, g.sums.in_order / g.takes, g.sums.stand / g.takes, g.sums.lost / g.takes, g.sums.still / g.takes, g.sums.ms / g.takes, g.each / 1e6, g.lag / 1e6, g.late, g.worst / 1e6, g.most, g.follows ? ", with the screen" : "");
-    g.sums = {}, g.takes = g.shown = g.late = 0, g.worst = 0, g.logged = now;
+        std::fprintf(stderr, "[between] %.0f pictures a second of %.0f; a frame: %u parts found again (%u in order), %u taken as standing, %u left, %u unmoved, %.2f ms to find them, %.2f to take them in, %.2f to write them down; a frame %.2f ms, a picture %.2f ms, the card %.2f ms, lag %.1f ms, late %u, left out %u, worst %.2f ms, pace %d%s\n",
+                     g.shown / seconds, g.takes / seconds, g.sums.again / g.takes, g.sums.in_order / g.takes, g.sums.stand / g.takes, g.sums.lost / g.takes, g.sums.still / g.takes, g.sums.ms / g.takes, static_cast<double>(g.taking) / 1e6 / g.takes, static_cast<double>(g.writing) / 1e6 / g.takes, g.frame / 1e6, g.each / 1e6,
+#ifdef PS2_GPU
+                     gpu::picture_ms(),
+#else
+                     0.0,
+#endif
+                     g.lag / 1e6, g.late, g.left_out, g.worst / 1e6, g.forced_pace, g.taped ? "" : ", no tape");
+    g.taking = g.writing = 0, g.sums = {}, g.takes = g.shown = g.late = g.left_out = 0, g.worst = 0, g.logged = now;
 }
 
 // The next thing to do. Rendered::idle with `mine` false: render_pending goes on the old way.
@@ -840,8 +1111,12 @@ template <class Show> Rendered step(const Show &on_present, double budget_ms, bo
     Tween &g = g_tween;
     mine = false;
     if (g.old_way) return Rendered::idle;
-    const bool busy = g.playing || g.filling || !g.ready.empty();
-    if (!wanted()) {
+    const bool busy = g.playing || g.coming || g.filling || !g.ready.empty();
+    bool on = wanted() && (forced() || !resting());
+#ifdef PS2_GPU
+    if (on && busy && gpu_on() && gpu::scale_waits()) on = false;  // (the resolution changes at the next picture)
+#endif
+    if (!on) {
         if (busy) settle(on_present), g.old_way = !g.at_start;
         return Rendered::idle;
     }
@@ -854,49 +1129,83 @@ template <class Show> Rendered step(const Show &on_present, double budget_ms, bo
             g.old_way = true, mine = false;
             return Rendered::idle;
         }
-        if (!g.playing) {
-            if (g.ready.empty()) return Rendered::idle;
-            g.playing = std::move(g.ready.front());
+        if (!g.coming && !g.ready.empty()) {
+            g.coming = std::move(g.ready.front());
             g.ready.pop_front();
-            const std::uint64_t began = now_ns();
-            const Found f = same_place() ? Found{} : compare(*g.playing, g.before.get());
+            g.stage = Tween::kNew;
+            g.asked = !g.coming->once && !same_place();
+            if (g.asked) g_beside.start([&g, now = g.coming.get(), before = g.playing ? g.playing.get() : g.before.get()] { g.found = compare(*now, before); });
+        }
+        if (!g.playing) {
+            if (!g.coming) return Rendered::idle;
+            if (g.stage < Tween::kWritten) {
+                prepare(until);
+                if (g.stage < Tween::kWritten) return Rendered::busy;
+            }
+            g.taped = g.stage == Tween::kWritten;
+#ifdef PS2_GPU
+            if (gpu_on()) gpu::tape_turn();
+#endif
+            g.playing = std::move(g.coming);
+            g.playing->planned = now_ns();
             plan(*g.playing);
+            ++g.takes;
             g.now_many += (g.count - g.now_many) * 0.05;
             ps2::between::g_pictures.store(static_cast<float>(g.now_many), std::memory_order_relaxed);
-            g.spent = now_ns() - began;
-            g.sums.again += f.again, g.sums.in_order += f.in_order, g.sums.stand += f.stand, g.sums.lost += f.lost, g.sums.still += f.still, g.sums.ms += f.ms, ++g.takes;
+            ps2::between::g_extra.store(static_cast<float>((g.now_many - 1) * g.each / 1e6), std::memory_order_relaxed);
+            continue;
         }
         Take &k = *g.playing;
-        const bool last = g.at + 1 == g.count;
-        if (!g.drawn) {
+        if (forced() && slices() && g.taped) {  // (a test: the next frame in small pieces between these pictures)
+            for (int i = 0; i < 40 && !g.coming && g.ready.empty() && take_in(); ++i) queue::render().wait_for_work(1);
+            if (!g.coming && !g.ready.empty()) continue;
+            if (g.coming && g.stage < Tween::kWritten) prepare(~0ull, static_cast<std::size_t>(slices()));
+        }
+        if (!g.taped && !g.drawn) {  // the old way: worked off again for each picture
             const std::uint64_t began = now_ns();
+            const bool last = g.at + 1 == g.count;
+            const float part = same_place() ? 1.0f : g.part[g.at];
+            ps2::between::g_behind = 1.0f - part;
             if (g.at) put_registers(g.registers);
-            else keep_registers(g.registers);
-            place(k, same_place() ? 1.0f : g.part[g.at], last);
-            ps2::between::g_behind = same_place() ? 0.0f : 1.0f - g.part[g.at];
+            else if (g.count > 1) keep_registers(g.registers);
+            place(k, part, last);
             work_off(k, g.at > 0);
             g.drawn = true;
-            g.spent += now_ns() - began;
+            g.spent_playing += now_ns() - began;
             continue;
         }
         const std::uint64_t due = g.moment[g.at], now = now_ns();
         if (due > now + 30000) {
             if (now > until) return Rendered::busy;
-            const std::uint64_t left = due - now;
+            const std::uint64_t left = due - now, leave = static_cast<std::uint64_t>(g.pause) + 150000;
+            if (g.coming && (g.stage == Tween::kWriting || (g.stage == Tween::kNew && (!g.asked || g_beside.done()))) && left > leave + 400000) {
+                const std::uint64_t stop = std::min(due - leave, until);
+                prepare(stop);
+                if (const std::uint64_t end = now_ns(); g.stage == Tween::kWriting && end > stop) g.pause += (static_cast<double>(std::min<std::uint64_t>(end - stop, 1500000)) - g.pause) * 0.1;
+                continue;
+            }
             if (left > 3000000) queue::render().wait_for_work(1);
             else if (left > 700000) queue::nap(left - 500000);
             continue;
         }
         if (due) {
-            g.behind += last && now > due + 3500000;
-            const double off = static_cast<double>(now - std::min(now, due));
+            if (g.taped)  // those whose time has passed already are left out
+                while (g.at + 1 < g.count && g.moment[g.at + 1] <= now) ++g.at, ++g.behind, ++g.seen, ++g.left_out;
+            const double off = static_cast<double>(now - std::min(now, g.moment[g.at]));
+            ++g.seen, g.behind += off > 3e6;
             g.worst = std::max(g.worst, off), g.late += off > 1e6;
+        }
+        const bool last = g.at + 1 == g.count;
+        if (g.taped) {
+            const float part = same_place() ? 1.0f : g.part[g.at];
+            ps2::between::g_behind = 1.0f - part;
+            from_tape(k, part, last);
         }
         show(k, last, on_present);
         ps2::between::g_behind = 0;
-        g.spent += std::min<std::uint64_t>(now_ns() - now, 1500000);  // (more is waiting for the screen)
-        g.each += (static_cast<double>(std::min<std::uint64_t>(g.spent, 50000000)) - g.each) * 0.05;
-        g.spent = 0, ++g.shown;
+        g.spent_playing += std::min<std::uint64_t>(now_ns() - now, 1500000);  // (more is waiting for the screen)
+        g.each += (static_cast<double>(std::min<std::uint64_t>(g.spent_playing, 50000000)) - g.each) * 0.05;
+        g.spent_playing = 0, ++g.shown;
         g.drawn = false;
         if (last) {
             done_with(g.before);
@@ -908,3 +1217,13 @@ template <class Show> Rendered step(const Show &on_present, double budget_ms, bo
 }
 
 }  // namespace tween
+
+void find_source(const std::uint8_t *data) {
+    using namespace tween;
+    g_source = 0;
+    const Take &k = *g_taped;
+    const auto at = static_cast<std::uint32_t>(data - k.bytes.get());
+    while (g_taped_next < k.strips.size() && k.strips[g_taped_next].at < at) ++g_taped_next;
+    if (g_taped_next == k.strips.size() || k.strips[g_taped_next].at != at) return;
+    if (const Strip &s = k.strips[g_taped_next]; s.moves) g_source = (s.first + 1) | (s.depth ? 1u << 23 : 0u);
+}

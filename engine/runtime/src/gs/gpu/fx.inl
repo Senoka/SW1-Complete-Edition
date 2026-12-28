@@ -9,20 +9,29 @@ namespace E = ps2::effects;
 #include "metal.inl"
 
 constexpr std::uint32_t kFxWords = 48, kFxSlots = 4, kFxSlotBytes = kFxWords * 16;
+struct FxRaw {  // what the numbers of a picture's effects are made from: once for each of its pictures (tape.inl)
+    std::uint32_t words[E::kWords] = {}, row[kSetupWords] = {};
+    std::uint32_t x0 = 0, x1 = 0, y0 = 0, y1 = 0, fog = 0, caster_z = ~0u, camera = 0;  // (camera: which of the picture's)
+    double left = 0, top = 0;
+    E::Values on{};
+    std::shared_ptr<People> people;
+    bool taa = false, moved = false, lately = false;  // taa.inl; it was drawn to the side; there was a scene just before
+    std::uint32_t width() const { return row[2] * 64u * g_scale; }
+    std::uint32_t height() const { return (y1 < 224 ? 224u : 512u) * g_scale; }
+};
 struct FxJob {
+    std::shared_ptr<FxRaw> raw;        // of a tape: the rest is made anew for each picture
+    bool skip = false;                 // there is no camera to go by
     float v[kFxWords][4] = {};  // fx.wgsl's f()
     std::uint32_t width = 0, height = 0, right = 0, bottom = 0;  // the frame, and where the view's box ends, in samples
     std::uint32_t shadow_size = 0;       // a cascade's side
     std::shared_ptr<PeopleWork> people;  // what the helpers make of the people's triangles (people.inl)
     E::Values on{};
     std::uint32_t walls = 0;           // no effects but the map of the scenery (hidden.inl): the picture's number
-    // upscale.inl
-    int up = 0;                        // 1 FSR, 2 DLSS, 3 TAA
-    std::uint32_t scene = 0;
-    float shift[2] = {}, fov = 0;      // how far the scene was drawn to the side, in samples; the view's height in radians
-    bool fresh = false, moved_on = false;
+    bool taa = false, moved_on = false;  // taa.inl; the camera's movement since the picture before is known
 };
 std::vector<FxJob> g_fx_jobs;  // of the submit being built
+std::uint32_t g_fx_index = 0;  // those carried out in this submit
 
 enum FxPass { kFxFetch, kFxPut, kFxPrep, kFxSmoothA, kFxSmoothB, kFxShade, kFxBlurX, kFxBlurY, kFxLight, kFxSkin, kFxShafts, kFxMotion, kFxBlurDown, kFxBlurDisc, kFxBlurMix, kFxGlowFirst, kFxGlowDown, kFxGlowUp, kFxGrade, kFxFinish, kFxVectors, kFxSteady, kFxWalls, kFxPasses };
 constexpr const char *kFxEntries[kFxPasses] = {"fetch", "put", "prep", "smooth_a", "smooth_b", "shade", "blur_x", "blur_y", "light", "skin", "shafts", "motion", "blur_down", "blur_disc", "blur_mix", "glow_first", "glow_down", "glow_up", "grade", "finish", "vectors", "steady", "walls"};
@@ -71,16 +80,9 @@ void fx_exact(std::uint32_t samples) {  // the draw program's own depths (gs.wgs
     if (g_group) rebuild_group();
 }
 
-struct UpSlotViews {
-    WGPUTextureView color, depth, motion;
-};
-void up_forget();
-UpSlotViews up_views(const FxJob &f);
-
 // Once a picture. The effects have been off for a while: what they keep is given back.
 void fx_rest() {
     if (g_fx_state != 1 || ++g_fx_idle != 300) return;
-    up_forget();
     for (int i = kTexFrame; i < kFxTextures; ++i) {
         FxTex &t = g_fx_tex[i];
         if (t.view) wgpuTextureViewRelease(t.view);
@@ -298,7 +300,8 @@ void encode_fx(WGPUCommandEncoder enc, FxJob &f, std::uint32_t index, int stamp 
         const pace_log::Span span(pace_log::kPeople);
         f.people->pieces.wait();
     }
-    const std::uint64_t casters = f.people ? f.people->casters() : 0, bytes = casters * 4, half = static_cast<std::uint64_t>(index & 1u);
+    static std::uint64_t turn = 0;
+    const std::uint64_t casters = f.people ? f.people->casters() : 0, bytes = casters * 4, half = turn++ & 1u;
     if (!g_fx_casters || bytes * 2 > g_fx_casters_size) {
         if (g_fx_casters) wgpuBufferRelease(g_fx_casters);
         g_fx_casters_size = std::max<std::uint64_t>((bytes * 3 + 0xFFFFFu) & ~0xFFFFFull, 2u << 20);
@@ -456,12 +459,12 @@ void encode_fx(WGPUCommandEncoder enc, FxJob &f, std::uint32_t index, int stamp 
         }
     }
     WGPUTextureView done = now;
-    const bool plain = f.up && std::all_of(f.on.begin(), f.on.end(), [&](const int &v) { return !v || &v == &f.on[E::kEdges] || &v == &f.on[E::kSharpen] || &v == &f.on[E::kGrain]; });
+    const bool plain = f.taa && std::all_of(f.on.begin(), f.on.end(), [&](const int &v) { return !v || &v == &f.on[E::kEdges] || &v == &f.on[E::kSharpen] || &v == &f.on[E::kGrain]; });
     if (!plain) {
         done = fx_bytes(kTexC, W, H);
         run(kFxGrade, {.t0 = now, .t1 = glow, .t2 = beams, .out8 = done});
     }
-    const auto encode_up = [&](FxJob &) -> WGPUTextureView {
+    const auto steady = [&]() -> WGPUTextureView {
         const std::uint64_t moved = f.people ? f.people->moves() * 4 : 0;
         if (!g_fx_moved || moved > g_fx_moved_size) {
             if (g_fx_moved) wgpuBufferRelease(g_fx_moved);
@@ -499,27 +502,22 @@ void encode_fx(WGPUCommandEncoder enc, FxJob &f, std::uint32_t index, int stamp 
             wgpuRenderPassEncoderRelease(draw);
         }
         open(nullptr);
-        if (f.up == 1 || f.up == 2) {
-            const UpSlotViews to = up_views(f);
-            run(kFxVectors, {.t0 = done, .t1 = moves, .out16 = to.motion, .out8 = to.color, .out32 = to.depth});
-            return to.color;
-        }
         static int past = 0;
         past ^= 1;
         const WGPUTextureView vectors = fx_float(kTexVectors, W, H), to = fx_float(kTexPast + past, W, H), from = fx_float(kTexPast + (past ^ 1), W, H);
-        run(kFxVectors, {.t0 = done, .t1 = moves, .out16 = vectors});
+        run(kFxVectors, {.t1 = moves, .out16 = vectors});
         run(kFxSteady, {.t0 = done, .t1 = from, .t2 = vectors, .out16 = to});
         return to;
     };
-    if (f.up) done = encode_up(f);
-    if (f.up != 1 && f.up != 2 && (f.v[28][2] > 0 || on(E::kSharpen) || on(E::kGrain))) {
+    if (f.taa) done = steady();
+    if (f.v[28][2] > 0 || on(E::kSharpen) || on(E::kGrain)) {
         const WGPUTextureView to = fx_bytes(kTexD, W, H);
         run(kFxFinish, {.t0 = done, .out8 = to});
         done = to;
     }
     close();
     open(stamp >= 0 ? &end : nullptr);
-    if (!plain || f.up == 3) run(kFxPut, {.t0 = done});
+    run(kFxPut, {.t0 = done});
     close();
     for (WGPUBindGroup g : groups) wgpuBindGroupRelease(g);
 }
@@ -653,7 +651,6 @@ bool fx_fill(FxJob &f, const std::uint32_t *words) {
     g_fx_caster_z = far_end > 0 ? static_cast<std::uint32_t>(std::max(A + B / (far_end * 1.3 * length), 0.0)) : ~0u;
     static constexpr double kShade[4][3] = {{0, 0, 0}, {0.6, 45, 8}, {0.85, 60, 12}, {1.0, 80, 20}};
     const auto &shade = kShade[on[E::kShade]];
-    f.fov = static_cast<float>(2 * std::atan(tan_y));
     put(23, shade[0], shade[1], shade[2], far_end);
     static constexpr double kGlow[4][2] = {{0, 1}, {0.35, 0.72}, {0.60, 0.64}, {0.95, 0.55}};
     put(24, kGlow[on[E::kGlow]][0], kGlow[on[E::kGlow]][1], 1.0 / (1.0 + 0.13 * on[E::kGamma]), on[E::kMetal]);
@@ -677,6 +674,20 @@ bool fx_fill(FxJob &f, const std::uint32_t *words) {
     put(43, 0, 0, 0, on[E::kFringe] * 0.012);
     for (int i = 0; i < 3; ++i) f.v[43][i] = static_cast<float>(seconds * w.wind[i] / w.box - std::floor(seconds * w.wind[i] / w.box));
     put(44, forward.x * w.box * 0.40, forward.y * w.box * 0.40, forward.z * w.box * 0.40, 0);
+    return true;
+}
+
+bool fx_numbers(FxJob &f, const FxRaw &r, const std::uint32_t *words) {
+    if (!fx_fill(f, words)) return false;
+    f.width = r.width(), f.height = r.height();
+    f.right = (r.x1 + 1) * g_scale;
+    f.bottom = (r.y1 + 1) * g_scale;
+    const auto put = [&](int at, double a, double b, double p, double q) { f.v[at][0] = static_cast<float>(a), f.v[at][1] = static_cast<float>(b), f.v[at][2] = static_cast<float>(p), f.v[at][3] = static_cast<float>(q); };
+    put(8, f.width, f.height, 1.0 / f.width, 1.0 / f.height);
+    put(9, g_scale, r.left, r.top, f.v[9][3]);
+    put(29, r.x0 * g_scale, r.y0 * g_scale, f.right - 1.0, f.bottom - 1.0);
+    put(27, (r.fog & 0xFFu) / 255.0, (r.fog >> 8 & 0xFFu) / 255.0, (r.fog >> 16 & 0xFFu) / 255.0, f.v[27][3]);
+    put(35, r.row[1], r.row[2], r.row[5], r.row[6]);
     return true;
 }
 

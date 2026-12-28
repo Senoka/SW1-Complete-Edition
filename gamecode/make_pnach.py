@@ -71,7 +71,7 @@ import graphics_code
 section('Display\\Natural-scale HUD', graphics_code.hud_section(hud))
 ON_SCREEN = os.environ.get('SW_ON_SCREEN', '128')
 section('Display\\Graphics menu', graphics_code.settings_section() + graphics_code.options_section() + graphics_code.effects_section())
-section('Start\\Straight to the title menu', graphics_code.start_section())
+section('Start\\Straight to the title menu', graphics_code.start_section() + graphics_code.import_section())
 section('Graphics\\Steady window light', graphics_code.window_light_section())
 section('Battle\\Skip castles', graphics_code.castle_section())
 section('Battle\\Scene of battle 129', graphics_code.scene_section())

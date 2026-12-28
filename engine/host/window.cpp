@@ -1878,7 +1878,6 @@ void save_game_menu_settings() {
     save("camera_height", had.camera_height, now.camera_height, g_keys.camera_height);
     save("turn_lock", had.turn_lock, now.turn_lock, g_keys.turn_lock);
     save("center_camera", had.center_camera, now.center_camera, g_keys.center_camera);
-    save("upscaling", had.upscaling, now.upscaling, g_keys.upscaling);
     save("v_sync", had.v_sync, now.v_sync, g_keys.v_sync);
     save("fps_unlock", had.fps_unlock, now.fps_unlock, g_keys.fps_unlock);
     save("buttons", had.buttons, now.buttons, g_keys.buttons);
@@ -2296,7 +2295,6 @@ bool open_window(bool fullscreen) {
         if (g_keys.camera_height > 0) s.camera_height = g_keys.camera_height;
         if (g_keys.turn_lock == 0) s.turn_lock = 0;
         if (g_keys.center_camera > 0) s.center_camera = 1;
-        if (g_keys.upscaling > 0) s.upscaling = g_keys.upscaling;
         if (g_keys.v_sync == 0) s.v_sync = 0;
         if (g_keys.fps_unlock > 0) s.fps_unlock = 1;
         if (g_keys.buttons > 0) s.buttons = g_keys.buttons;

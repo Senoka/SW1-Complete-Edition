@@ -209,7 +209,7 @@ void say(const char *what, const Cost &c, double n) {
 
 }  // namespace
 
-// The card's time for a picture (without FSR or DLSS), over the frames between two marks. Only one lot of drawing at a time is timed: for both kinds
+// The card's time for a picture, over the frames between two marks. Only one lot of drawing at a time is timed: for both kinds
 // the mean of those that were (or of the last that was), times all there were.
 static double card_ms(const Mark &then, const Mark &now) {
     static double mean[2] = {};
@@ -248,8 +248,8 @@ void speed(unsigned long long number, int percent) {
         const GraphicsSettings s = graphics_settings();
         const std::uint32_t window = gs::gpu::surface_size();
         say(":", c, 1);
-        std::fprintf(stderr, " | %ux, window %u x %u, upscaling %d, effects %d, on_screen %d, squad_size %d, soldier_detail %d (now %d), view %d, soldiers %d, fps unlock %d (%.1f a frame)", gs::gpu::scale(),
-                     window >> 16, window & 0xFFFFu, s.upscaling, effects::preset_of(effects::get()), s.on_screen, s.squad_size, s.soldier_detail,
+        std::fprintf(stderr, " | %ux, window %u x %u, effects %d, on_screen %d, squad_size %d, soldier_detail %d (now %d), view %d, soldiers %d, fps unlock %d (%.1f a frame)", gs::gpu::scale(),
+                     window >> 16, window & 0xFFFFu, effects::preset_of(effects::get()), s.on_screen, s.squad_size, s.soldier_detail,
                      std::max(s.soldier_detail, lighter::eased()), s.view_distance, s.soldier_distance, s.fps_unlock, between::pictures());
     }
     std::fprintf(stderr, "\n");
@@ -262,6 +262,8 @@ void summary() {
     if (g_fine_seconds) say("[speed]   in the others", g_fine, g_fine_seconds), std::fprintf(stderr, "\n");
 }
 
+double drawing_ms() { return milliseconds(g_threads[2]); }
+
 void frame(unsigned long long number) {
     thread(0);
     g_marks[number & 63u] = mark(number);
@@ -270,11 +272,11 @@ void frame(unsigned long long number) {
         double busiest = 0;
         for (int i = 0; i < 3; ++i) {
             const double t = milliseconds(g_threads[i]);
-            busiest = std::max(busiest, (t - was[i]) / (i == 2 ? between::pictures() : 1.0f));  // (the ones between are given up first, by themselves)
+            busiest = std::max(busiest, t - was[i] - (i == 2 ? between::extra_ms() : 0.0f));  // (the ones between are given up first, by themselves)
             was[i] = t;
         }
         // The graphics card is no thread: a weak one holds the game up while all three wait for it. Simpler soldiers save it a quarter of its time as
-        // well (measured), so it counts like a thread. Its own clock leaves out FSR and DLSS and may be wrong with some drivers: it lowers the detail
+        // well (measured), so it counts like a thread. Its own clock may be wrong with some drivers: it lowers the detail
         // only when the pictures really come late, and so does standing in line for the card then.
         const Mark &now = g_marks[number & 63u], &then = g_marks[(number - 12) & 63u];
         if (then.number == number - 12) {
@@ -327,9 +329,9 @@ void stall(unsigned long long number, double paced_ms, const std::uint64_t (&wai
     before = now;
     if (first || took < kLong || ++lines > 100) return;
     std::fprintf(stderr, "[stall] frame %llu took %.0f ms; at work: game %.0f, vectors %.0f, drawing %.0f; discs %.0f (%llu reads); the game waited for: clock %.0f, vectors %.0f, pictures %.0f, "
-                         "read back %.0f, state %.0f, room %.0f; the drawing for: next picture %.0f, showing it %.0f, read back %.0f, shaders %.0f, upscaler %.0f, handing over %.0f\n",
+                         "read back %.0f, state %.0f, room %.0f; the drawing for: next picture %.0f, showing it %.0f, read back %.0f, shaders %.0f, handing over %.0f\n",
                  number, took, work[0], work[1], work[2], part[kDisc], static_cast<unsigned long long>(times[kDisc]), paced_ms, wait[0][0], wait[0][1], wait[0][2], wait[0][3], wait[0][4],
-                 part[kAcquire], part[kPresent], part[kReadBack], part[kShaders], part[kUpscaler], part[kSubmit] + part[kFinish] + part[kDrain] + part[kPoll] + part[kWrite]);
+                 part[kAcquire], part[kPresent], part[kReadBack], part[kShaders], part[kSubmit] + part[kFinish] + part[kDrain] + part[kPoll] + part[kWrite]);
 }
 
 }  // namespace
@@ -343,7 +345,7 @@ void line(unsigned long long number, double handed_ms, double paced_ms, double s
         if (f) {
             std::fprintf(f, "ms,frame,took,handing_over,pacing,sound_queued,work_game,work_vectors,work_drawing,"
                             "game_waits_vectors,game_waits_pictures,game_waits_readback,game_waits_state,game_waits_full,vectors_wait,vectors_wait_full,"
-                            "draw_readback,draw_readbacks,draw_acquire,draw_present,draw_submit,draw_drain,draw_poll,draw_finish,draw_write,draw_upscaler,draw_people,draw_shaders,"
+                            "draw_readback,draw_readbacks,draw_acquire,draw_present,draw_submit,draw_drain,draw_poll,draw_finish,draw_write,draw_people,draw_shaders,"
                             "clock_step,stage,eased,shapes,people,hidden,x,y,z\n");
             std::fprintf(stderr, "[trace] writing to %s\n", folder().c_str());
             std::thread(watch_pc).detach();
@@ -375,7 +377,7 @@ void line(unsigned long long number, double handed_ms, double paced_ms, double s
         if (count) std::fprintf(out, ",%llu", static_cast<unsigned long long>(n - times0[p]));
         ns0[p] = v, times0[p] = n;
     };
-    part(kReadBack, true), part(kAcquire), part(kPresent), part(kSubmit), part(kDrain), part(kPoll), part(kFinish), part(kWrite), part(kUpscaler), part(kPeople), part(kShaders);
+    part(kReadBack, true), part(kAcquire), part(kPresent), part(kSubmit), part(kDrain), part(kPoll), part(kFinish), part(kWrite), part(kPeople), part(kShaders);
     // the game's own numbers (hidden.cpp and lighter.cpp say what they are)
     const std::uint32_t clock = ld32(0x00521438u), slots = ld32(0x00364AF0u - 0x7740u), people = ld32(0x00364AF0u - 0x78BCu);
     int drawn = 0, hid = 0;
@@ -399,6 +401,7 @@ void line(unsigned long long number, double handed_ms, double paced_ms, double s
 }
 #else
 void thread(int) {}
+double drawing_ms() { return 0; }
 void frame(unsigned long long) {}
 void speed(unsigned long long, int) {}
 void summary() {}

@@ -27,7 +27,21 @@ struct Vertex {
     float q, s, t;
     std::uint32_t u, v;
     std::uint8_t f;
+    std::uint8_t from[3];  // which corner of the picture it is (gpu/tape.inl): its number + 1, 23 bits, and whether it has a w; 0: it stands still
+    std::uint32_t source() const {
+        std::uint32_t v;
+        std::memcpy(&v, reinterpret_cast<const unsigned char *>(this) + sizeof(Vertex) - 4, 4);
+        return v >> 8;
+    }
+    void last(std::uint8_t fog, std::uint32_t source) {
+        const std::uint32_t v = fog | source << 8;
+        std::memcpy(reinterpret_cast<unsigned char *>(this) + sizeof(Vertex) - 4, &v, 4);
+    }
 };
+static_assert(sizeof(Vertex) == 40);
+extern std::uint32_t g_source;                    // of the next corner, 0: it has none
+extern bool g_sources;                            // a tape is written: a tag asks find_source for its data's first corner
+void find_source(const std::uint8_t *data);       // between.inl
 
 void count_strips(std::uint64_t drawn, const std::uint64_t (&skipped)[3]);  // triangles that did not come by way of vertex() (gpu/crowd.inl)
 

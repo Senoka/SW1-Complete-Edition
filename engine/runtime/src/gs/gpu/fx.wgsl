@@ -1021,7 +1021,7 @@ fn finish(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(out8, p, vec4<f32>(c, pixel.a));
 }
 
-// --- for UPSCALING and TAA (upscale.inl): where every dot of the picture was a frame ago
+// --- for TAA (taa.inl): where every dot of the picture was a frame ago
 
 struct Move {
     @builtin(position) at: vec4<f32>,
@@ -1046,7 +1046,7 @@ fn fs_moves(in: Move) -> @location(0) vec4<f32> {
     return vec4<f32>(in.by, 1.0, 0.0);
 }
 
-// Scenery moves as the camera does; a person as their triangles say. Also the scene and its depths once more, for the upscaler.
+// Scenery moves as the camera does; a person as their triangles say.
 @compute @workgroup_size(8, 8)
 fn vectors(@builtin(global_invocation_id) id: vec3<u32>) {
     if (!inside(id.xy, textureDimensions(out16))) {
@@ -1072,8 +1072,6 @@ fn vectors(@builtin(global_invocation_id) id: vec3<u32>) {
         }
     }
     textureStore(out16, p, vec4<f32>(by, 0.0, 0.0));
-    textureStore(out8, p, vec4<f32>(textureLoad(t0, p, 0).rgb, 1.0));
-    textureStore(out32, p, vec4<f32>(clamp(f(46u).x / max(w, 1e-3), 0.0, 1.0), 0.0, 0.0, 0.0));
 }
 
 // The picture of the frames before at a place between dots (Catmull and Rom's curve; nine smooth reads for sixteen dots).

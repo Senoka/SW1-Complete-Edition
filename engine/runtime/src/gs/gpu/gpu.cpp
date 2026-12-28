@@ -47,20 +47,6 @@
 #endif
 
 #include "texel_bounds.hpp"
-#include "upscaler.h"
-#ifdef _WIN32
-extern "C" {  // added to the graphics library by us: the Direct3D 12 objects behind its own (native-access.rs)
-void *wgpuDeviceGetD3D12Device(WGPUDevice device);
-void *wgpuDeviceGetD3D12Queue(WGPUDevice device);
-void *wgpuTextureGetD3D12Resource(WGPUTexture texture);
-}
-#endif
-namespace ps2::gs::gpu {  // upscaler_load.cpp
-extern SwceUpscalerRun g_upscaler_run;
-extern SwceUpscalerRest g_upscaler_rest;
-extern SwceUpscalerText g_upscaler_text;
-std::uint32_t upscaler_load(void *device, void *queue);
-}
 #include "trusted.hpp"
 #include "hwcache.hpp"
 #include "hwstat.hpp"
@@ -170,16 +156,12 @@ std::atomic<std::uint32_t> g_errors{0};              // the graphics card refuse
 std::uint64_t g_fx_last = 0;                        // the frame the effects ran last
 bool g_fx_metal = false;                            // the shapes of metal are marked
 void fx_sheet(std::uint32_t dbp, std::uint64_t key);
-void up_ask();
-bool up_make_blit();                                // upscale.inl
 bool make_overlay_pipeline();
 void walls_after_submit();                          // hidden.inl
 extern bool g_walls_open;
 const std::uint8_t *buttons_upload(const std::uint8_t *bytes, std::size_t size);  // buttons.inl
 void buttons_refresh();
 extern int g_buttons_shown;
-WGPUBindGroup up_present();                          // upscale.inl
-extern WGPURenderPipeline g_up_blit;
 // The draw program with mipmap levels (HAS_MIP = true in gs.wgsl) takes as long to translate as all the others together on FXC, so it is built
 // in the background after the plain programs; a batch that needs it waits for it (pipeline_of), every other batch never does.
 WGPUComputePipeline g_raster_mip = nullptr;
@@ -534,6 +516,7 @@ using tiles::Words;
 // kept until the next submit, where every job is finished (`retired`).
 struct Shapes {
     Words words;
+    Words side;  // while a tape is written (tape.inl): four words for each shape, its corners' numbers and the game's offset
     std::size_t begin = 0;  // the first word of the open batch
     std::vector<std::unique_ptr<std::uint32_t[]>> retired;
 
@@ -552,6 +535,19 @@ struct Shapes {
         if (words.used + count > words.capacity) [[unlikely]] grow(count);
         std::memcpy(words.words.get() + words.used, from, count * 4);
         words.used += count;
+    }
+    // room beside every shape there is room for
+    void side_room() {
+        const std::size_t need = words.capacity / kPrimWords * 4 + 16;
+        if (side.capacity >= need) return;
+        auto bigger = std::make_unique_for_overwrite<std::uint32_t[]>(need);
+        if (side.capacity) std::memcpy(bigger.get(), side.words.get(), side.capacity * 4);
+        side.words = std::move(bigger), side.capacity = need;
+    }
+    std::uint32_t *sides() { return side.words.get() + begin / kPrimWords * 4; }  // the open batch's
+    void beside(const std::uint32_t *from) {  // of the last one appended
+        side_room();
+        std::memcpy(side.words.get() + (words.used / kPrimWords - 1) * 4, from, 16);
     }
     // the open batch
     std::size_t size() const { return words.used - begin; }
@@ -576,6 +572,20 @@ struct Shapes {
         retired.clear();
     }
 } g_shapes;
+// tape.inl: a picture's work is kept, not drawn
+struct Tape;
+Tape *g_writing = nullptr;
+std::uint64_t g_lots = 0;             // those kept so far (they are what submits are otherwise)
+std::uint64_t g_group_edition = 0;    // counts the buffers' changes (rebuild_group)
+constexpr std::uint32_t kMoves = 1u << 31;  // word 1 of a shape: its box holds two places
+constexpr std::uint32_t kTapePicture = 0x8C0u * 256u;  // where the game draws, in bytes; and as many are a picture (between.inl)
+void tape_keep();
+bool tape_reach(std::uint32_t *side, int *box, const Vertex *v, int n, bool line, bool shifts, int ofx, int ofy, std::uint32_t scissor_x, std::uint32_t scissor_y);
+struct PostWrite {
+    WGPUBuffer to;
+    const void *from;
+    std::size_t bytes;
+};
 std::vector<std::uint32_t> g_shape_params;  // the parameter records of this submit's raster commands: word 1 (the records' offset) gets the arena's size added at submit
 
 // The submit thread. wgpu's part of a submit is the same work every frame: copying the frame's data into its staging memory
@@ -590,8 +600,6 @@ std::vector<std::uint32_t> g_shape_params;  // the parameter records of this sub
 namespace post {
 struct Job {
     WGPUCommandEncoder enc = nullptr;
-    WGPUCommandEncoder scene = nullptr;  // submitted before `enc`, with `between` after it: the upscaler's own work
-    std::function<void()> between;
     WGPUTexture texture = nullptr;  // present this surface texture after the submit (with its view)
     WGPUTextureView view = nullptr;
     WGPUBuffer data = nullptr, params = nullptr;
@@ -602,6 +610,7 @@ struct Job {
     Words shapes;
     std::size_t shape_words = 0;
     std::vector<std::array<std::uint32_t, kParamStride / 4>> records;
+    std::vector<PostWrite> before;         // a tape's
 };
 struct State {
     std::mutex mutex;
@@ -1111,6 +1120,9 @@ std::unordered_multimap<std::uint64_t, CacheEntry *> g_cache_index;
 std::unordered_map<std::uint64_t, std::uint32_t> g_cache_seen;
 std::uint32_t g_cache_head = 0;
 std::uint64_t g_serial = 1;
+std::uint64_t g_hold = ~0ull;  // what was used from here on belongs to a tape still to be played (tape_hold)
+bool in_use(std::uint64_t used) { return used >= std::min(g_hold, g_serial); }
+double g_picture_ms = 0;
 std::uint64_t g_cache_uids = 0, g_cache_uid = 0;  // entries made so far; the uid of the entry the last cache_find / cache_insert gave
 
 std::uint64_t content_key(const std::uint8_t *p, std::size_t n) {
@@ -1151,7 +1163,7 @@ bool cache_insert(std::uint64_t key, const std::uint8_t *bytes, std::size_t n, s
     if (words > kCacheWords / 4) return false;
     const auto evict_front = [] {
         CacheEntry &front = g_cache_ring.front();
-        if (front.used == g_serial) return false;
+        if (in_use(front.used)) return false;
         flush_pending_vram_copies();
         const auto [first, last] = g_cache_index.equal_range(front.key);
         for (auto it = first; it != last; ++it)
@@ -1676,7 +1688,7 @@ bool kept_room(std::uint32_t order, std::uint32_t &offset) {
         std::uint32_t victim = ~0u;
         for (std::uint32_t i = 0; i < g_kept.size(); ++i) {
             const Kept &e = g_kept[i];
-            if (e.live && e.batch != g_dec_batch && (victim == ~0u || e.used < g_kept[victim].used)) victim = i;
+            if (e.live && e.batch != g_dec_batch && !(g_hold != ~0ull && in_use(e.used)) && (victim == ~0u || e.used < g_kept[victim].used)) victim = i;
         }
         if (victim == ~0u) return false;
         kept_drop(victim);
@@ -3727,7 +3739,7 @@ std::uint64_t queue_upload(const std::uint8_t *bytes, std::size_t size, std::uin
             // The ring cannot evict its oldest entry while the pending submit reads it. A texture drawn every frame
             // is read again before the next insert, so without a submit here the cache would take nothing new
             // once it wraps, and every upload from then on goes through the per-submit buffer.
-            if (!cached && !g_cache_ring.empty() && g_cache_ring.front().used == g_serial) {
+            if (!cached && !g_cache_ring.empty() && g_cache_ring.front().used == g_serial && !g_writing) {
                 emit_all();
                 submit(nullptr);
                 cached = cache_insert(key, bytes, n, offset);
@@ -3866,18 +3878,12 @@ void run(Job &j) {
     const auto from = std::chrono::steady_clock::now();
     if (j.blit) wgpuQueueWriteBuffer(g_queue, g_blit_params, 0, j.blit_words, sizeof j.blit_words);
     j.blit = false;
+    for (const PostWrite &w : j.before) wgpuQueueWriteBuffer(g_queue, w.to, 0, w.from, w.bytes);
+    j.before.clear();
     if (j.writes) {
         wgpuQueueWriteBuffer(g_queue, j.data, 0, j.arena.data(), j.arena.size() * 4);
         if (j.shape_words) wgpuQueueWriteBuffer(g_queue, j.data, j.arena.size() * 4, j.shapes.data(), j.shape_words * 4);
         wgpuQueueWriteBuffer(g_queue, j.params, 0, j.records.data(), j.records.size() * kParamStride);
-    }
-    if (j.scene) {
-        const WGPUCommandBuffer first = wgpuCommandEncoderFinish(j.scene, nullptr);
-        wgpuQueueSubmit(g_queue, 1, &first);
-        wgpuCommandBufferRelease(first);
-        wgpuCommandEncoderRelease(j.scene);
-        j.scene = nullptr;
-        j.between();
     }
     WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(j.enc, nullptr);
     wgpuQueueSubmit(g_queue, 1, &cmd);
@@ -3995,6 +4001,7 @@ WGPUBindGroup make_group(WGPUBuffer params, WGPUBuffer data, WGPUBuffer last) {
 void rebuild_group() {
     if (g_group) wgpuBindGroupRelease(g_group);
     g_group = make_group(g_params, g_data);
+    ++g_group_edition;
     g_card_group_stale = g_card_into_stale = true;
 }
 
@@ -4048,9 +4055,8 @@ void encode_present(WGPUCommandEncoder enc, WGPUTextureView view, const WGPUPass
     const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
     const float vw = std::min(w, h * aspect), vh = vw / aspect;
     wgpuRenderPassEncoderSetViewport(rp, (w - vw) * 0.5f, (h - vh) * 0.5f, vw, vh, 0.0f, 1.0f);
-    const WGPUBindGroup up = pipeline ? nullptr : up_present();
-    wgpuRenderPassEncoderSetPipeline(rp, pipeline ? pipeline : up ? g_up_blit : g_blit);
-    wgpuRenderPassEncoderSetBindGroup(rp, 0, up ? up : g_blit_group, 0, nullptr);
+    wgpuRenderPassEncoderSetPipeline(rp, pipeline ? pipeline : g_blit);
+    wgpuRenderPassEncoderSetBindGroup(rp, 0, g_blit_group, 0, nullptr);
     wgpuRenderPassEncoderDraw(rp, 3, 1, 0, 0);
     if (!pipeline && g_overlay.on && g_overlay.group && g_surface_width && g_surface_height) {
         // the panel's own rectangle, cut to the window (a window made smaller than the panel shows its top left part)
@@ -4131,7 +4137,9 @@ void blit_check() {
 
 #include "people.inl"
 #include "fx.inl"
-#include "upscale.inl"
+#include "taa.inl"
+WGPUBuffer memory_kept(int slot, std::uint64_t bytes);
+#include "tape.inl"
 
 // PS2_GPU_PROFILE in a window also times the picture's render pass (blit and overlay), as a line "present" after the frame's commands.
 void profile_submit(WGPUTextureView present_view) {
@@ -4205,7 +4213,6 @@ void profile_submit(WGPUTextureView present_view) {
     wgpuQueueSubmit(g_queue, 1, &cmd);
     wgpuCommandBufferRelease(cmd);
     wgpuCommandEncoderRelease(enc);
-    up_run();  // (seen from the next picture on)
     walls_after_submit();
     if (timed) {
         bool done = false;
@@ -4263,7 +4270,11 @@ void submit(WGPUTextureView present_view = nullptr) {
         wt::write(g_queue, g_blit_params, 0, post::g_blit, sizeof post::g_blit);
         post::g_blit_pending = false;
     };
-    if (g_commands.empty() && !present_view
+    if (g_writing) {  // kept, not drawn
+        if (!g_commands.empty()) tape_keep();
+        return;
+    }
+    if (g_commands.empty() && !present_view && !g_play.tape
         && !(g_live && hw::live_pending())
         ) {
         write_blit();
@@ -4296,7 +4307,7 @@ void submit(WGPUTextureView present_view = nullptr) {
         ++g_hitch_now.submits;
     }
     // the submit thread takes the writes, finish, submit and present (post above); a present only with its surface texture (present())
-    const bool async = post::enabled() && (g_up_pending.slot < 0 || up_can_wait()) && !g_live && !hwcache::g_on && !ps2::hitch::on() && !g_bench.configured && !hw::g_memlog
+    const bool async = post::enabled() && !g_live && !hwcache::g_on && !ps2::hitch::on() && !g_bench.configured && !hw::g_memlog
         && (!present_view || post::g_present_texture);
     post::g_presented_async = false;
     const bool post_writes = async && post::mode() == 1;
@@ -4316,6 +4327,7 @@ void submit(WGPUTextureView present_view = nullptr) {
             std::memcpy(t, mapped, sizeof t);
             if (t[1] > t[0]) {
                 g_measured_ns += t[1] - t[0];
+                if (timed_shown) g_picture_ms += (static_cast<double>(t[1] - t[0]) / 1e6 - g_picture_ms) * (g_picture_ms > 0 ? 0.1 : 1.0);
                 pace_log::add(timed_shown ? pace_log::kCardShown : pace_log::kCard, t[1] - t[0]);
                 ++g_measured;
             }
@@ -4356,6 +4368,9 @@ void submit(WGPUTextureView present_view = nullptr) {
             if (list.find(kEntryPoints[k]) != std::string::npos) mask |= 1u << k;
         return mask;
     }();
+    g_fx_index = 0;
+    const auto commands = [&] {  // carries out g_commands
+    current = kPipelines;
     std::uint32_t command_index = 0;
     for (const Command &c : g_commands) {
         if (card_work && hw::live_before(command_index)) {  // the card's work that goes before this command (the order of the command stream)
@@ -4364,15 +4379,17 @@ void submit(WGPUTextureView present_view = nullptr) {
         }
         ++command_index;
         if (c.pipeline == kFx) {
+            if (g_fx_jobs[c.x].skip || (g_leave_walls && g_fx_jobs[c.x].walls)) continue;
             if (pass) {
                 wgpuComputePassEncoderEnd(pass);
                 wgpuComputePassEncoderRelease(pass);
                 pass = nullptr;
             }
-            encode_fx(enc, g_fx_jobs[c.x], c.x);
+            encode_fx(enc, g_fx_jobs[c.x], g_fx_index++);
             continue;
         }
         if (c.pipeline == kUnpack) {
+            if (g_replay) continue;  // (it still lies where it was put)
             if (!pass) pass = wgpuCommandEncoderBeginComputePass(enc, &cd);
             card_unpack(pass, c);
             current = kPipelines;
@@ -4407,6 +4424,13 @@ void submit(WGPUTextureView present_view = nullptr) {
         wt::Scope s(wt::kDispatch);
         wgpuComputePassEncoderDispatchWorkgroups(pass, c.x, c.y, 1);
     }
+    };
+    if (g_play.tape) tape_encode(enc, pass, [&] { pass = wgpuCommandEncoderBeginComputePass(enc, &cd); }, commands);
+    commands();
+    if (!post_writes) {
+        for (const PostWrite &w : g_tape_writes) wt::write(g_queue, w.to, 0, w.from, w.bytes);
+        g_tape_writes.clear();
+    }
     if (card_work) pass = hw::live_encode(enc, ~0u, pass);
     if (!pass && measure) pass = wgpuCommandEncoderBeginComputePass(enc, &cd);  // (only compute passes end the measured time)
     if (pass) {
@@ -4419,21 +4443,6 @@ void submit(WGPUTextureView present_view = nullptr) {
         wgpuCommandEncoderResolveQuerySet(enc, g_queries, 0, 2, g_query_resolve, 0);
         wgpuCommandEncoderCopyBufferToBuffer(enc, g_query_resolve, 0, g_query_read, 0, 16);
     }
-    WGPUCommandEncoder scene_enc = nullptr;
-    std::function<void()> between;
-    if (g_up_pending.slot >= 0 && async) {
-        scene_enc = enc;
-        between = up_later();
-        enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
-    }
-    if (g_up_pending.slot >= 0 && !async) {  // the upscaler's own work goes between the scene and the window
-        const WGPUCommandBuffer scene = wgpuCommandEncoderFinish(enc, nullptr);
-        wgpuQueueSubmit(g_queue, 1, &scene);
-        wgpuCommandBufferRelease(scene);
-        wgpuCommandEncoderRelease(enc);
-        up_run();
-        enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
-    }
     if (present_view) {
         wt::Scope s(wt::kRenderPass);
         encode_present(enc, present_view, nullptr);
@@ -4441,8 +4450,6 @@ void submit(WGPUTextureView present_view = nullptr) {
     if (async) {
         post::Job &j = post::slot();
         j.enc = enc;
-        j.scene = scene_enc;
-        j.between = std::move(between);
         j.measure = measure;
         j.data = g_data;
         j.params = g_params;
@@ -4451,6 +4458,8 @@ void submit(WGPUTextureView present_view = nullptr) {
         j.blit = post_blit;
         if (post_blit) std::memcpy(j.blit_words, post::g_blit, sizeof post::g_blit), post::g_blit_pending = false;
         if (post_writes) {
+        std::swap(j.before, g_tape_writes);
+        if (wt::g_on) for (const PostWrite &w : j.before) wt::g_bytes += w.bytes;
         if (wt::g_on) wt::g_bytes += (g_arena.size() + g_shapes.begin) * 4 + g_param_records.size() * kParamStride;
         // the frame's words go with the job and the drawing thread goes on with the job's emptied ones from last time
         std::swap(j.arena, g_arena);
@@ -5718,9 +5727,9 @@ bool init(Mode m) {
     if (!compile_pipelines()) return false;
     ensure_capacity();
     fx_wait();
+    if (!hw::enabled()) tape_make();
     pipeline_of({kRaster, 0, 0, 0, true});  // (waits for the mipmap ones)
     std::fprintf(stderr, "[gpu] all shaders ready after %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - shaders_began).count());
-    up_ask();
     if (hw::enabled() && !g_bench.configured && os::env("PS2_GPU_HW_LIVE") != "0") {  // PS2_GPU_HW=1 without the bench draws the running game's plain shapes on the card
         hw::Context hc{g_device, g_queue, g_vram, g_tables, g_clut, g_scratch, g_cache, g_layout, {}, kUpload, kLoadClut, kRaster, kDecode, kSnapshot, g_scale, nullptr, bytes_of_vram(), kGsShader};
         g_live = hw::live_init(hc);
@@ -5936,7 +5945,10 @@ void draw(const State &st, const Vertex *v, int count) {
     const std::uint32_t flags = cache.flags;
     const bool fst = flags & 16u, iip = flags & 1u;
     int ofx = static_cast<int>(c.xyoffset & 0xFFFFu), ofy = static_cast<int>((c.xyoffset >> 32) & 0xFFFFu);
-    if (g_up_moving) [[unlikely]] up_shift(setup, flags, ofx, ofy);
+    bool shifts = false;
+    if (g_up_moving) [[unlikely]] shifts = up_shift(setup, flags, ofx, ofy) && g_writing;
+    std::uint32_t side[4];
+    bool moves = false;
     const int scax0 = static_cast<int>(setup[10] & 0xFFFFu), scax1 = static_cast<int>(setup[10] >> 16);
     const int scay0 = static_cast<int>(setup[11] & 0xFFFFu), scay1 = static_cast<int>(setup[11] >> 16);
     const auto sx = [&](const Vertex &p) { return (static_cast<float>(p.x) - static_cast<float>(ofx)) / 16.0f; };
@@ -5952,6 +5964,7 @@ void draw(const State &st, const Vertex *v, int count) {
         // the corners, the edge rule and the box as vectors (setup.hpp; tests/draw_setup.cpp checks it against the scalar arithmetic)
         int box[4];
         if (!prim_setup::triangle(rec, box, v, ofx, ofy, samples, setup[10], setup[11], fst, iip)) return;
+        if (g_writing) [[unlikely]] moves = tape_reach(side, box, v, 3, false, shifts, ofx, ofy, setup[10], setup[11]);
         minx = box[0];
         miny = box[1];
         maxx = box[2];
@@ -5966,6 +5979,11 @@ void draw(const State &st, const Vertex *v, int count) {
         maxx = std::min(2047, std::min(scax1, static_cast<int>(std::ceil(std::max(x0, x1))) - 1));
         miny = std::max(0, std::max(scay0, static_cast<int>(std::ceil(std::min(y0, y1)))));
         maxy = std::min(2047, std::min(scay1, static_cast<int>(std::ceil(std::max(y0, y1))) - 1));
+        if (g_writing) [[unlikely]] {
+            int box[4] = {minx, miny, maxx, maxy};
+            moves = tape_reach(side, box, v, 2, false, shifts, ofx, ofy, setup[10], setup[11]);
+            minx = box[0], miny = box[1], maxx = box[2], maxy = box[3];
+        }
         if (minx > maxx || miny > maxy) return;
         rec[1] = 1;
         rec[4] = f2u(x0);
@@ -5986,6 +6004,11 @@ void draw(const State &st, const Vertex *v, int count) {
         maxx = std::min(2047, std::min(scax1, static_cast<int>(std::ceil(std::max(x0, x1))) + 1));
         miny = std::max(0, std::max(scay0, static_cast<int>(std::floor(std::min(y0, y1))) - 1));
         maxy = std::min(2047, std::min(scay1, static_cast<int>(std::ceil(std::max(y0, y1))) + 1));
+        if (g_writing) [[unlikely]] {
+            int box[4] = {minx, miny, maxx, maxy};
+            moves = tape_reach(side, box, v, 2, true, shifts, ofx, ofy, setup[10], setup[11]);
+            minx = box[0], miny = box[1], maxx = box[2], maxy = box[3];
+        }
         if (minx > maxx || miny > maxy) return;
         rec[1] = 2;
         rec[4] = f2u(x0);
@@ -6271,7 +6294,12 @@ void draw(const State &st, const Vertex *v, int count) {
     rec[2] = static_cast<std::uint32_t>(minx) | (static_cast<std::uint32_t>(miny) << 16);
     rec[3] = static_cast<std::uint32_t>(maxx) | (static_cast<std::uint32_t>(maxy) << 16);
     const bool fresh_batch = b.prims.empty();
+    if (moves) rec[1] |= kMoves;
     b.prims.append(rec, kPrimWords);
+    if (g_writing) [[unlikely]] {
+        if (!moves) side[0] = side[1] = side[2] = side[3] = 0;
+        b.prims.beside(side);
+    }
     const std::uint32_t shapes = ++b.shape_count;
     // Stream big painter batches in kStreamStep chunks so their lists are mostly built at flush. A card batch only needs lists if it falls back there.
     static_assert((tiles::kStreamStep & (tiles::kStreamStep - 1)) == 0);
@@ -6303,7 +6331,7 @@ void people(bool on) {
     const ps2::effects::Values want = ps2::effects::get();
     const bool lately = g_fx_state == 1 && ps2::effects::any() && frame_count() - g_fx_last <= 8;
     g_fx_people = on && lately;
-    g_up_people = on && up_kind(want) != 0;
+    g_up_people = on && up_wanted(want);
     g_fx_metal = g_fx_people && (want[ps2::effects::kMetal] != 0 || want[ps2::effects::kSkin] != 0);
     if (on) {
         g_people_now->count = 0;
@@ -6316,6 +6344,7 @@ void people(bool on) {
 // A battle's picture is drawn, but for the HUD (effects.cpp): the effects go into the frame's work here. `words`: the camera.
 void effects(const State &s, const std::uint32_t *words) {
     if (g_mode == Mode::off || hw::enabled()) return;
+    const std::uint32_t camera = g_writing ? g_writing->cameras++ : 0;
     g_fx_blobs = g_fx_people = g_up_people = false;
     if (!ps2::effects::any()) g_up_moving = false;
     if (!ps2::effects::any() || !fx_ready()) return;
@@ -6323,9 +6352,13 @@ void effects(const State &s, const std::uint32_t *words) {
     emit_all();
     FxJob f;
     f.on = ps2::effects::get();
+    const auto raw = std::make_shared<FxRaw>();
+    FxRaw &r = *raw;
+    r.on = f.on, r.camera = camera;
+    std::memcpy(r.words, words, sizeof r.words);
     std::uint64_t attr = s.prim;
     if (!(s.prmodecont & 1u)) attr = (s.prim & 7u) | (s.prmode & ~7ull);
-    std::uint32_t row[kSetupWords] = {};
+    std::uint32_t (&row)[kSetupWords] = r.row;
     make_setup(s, attr, row);
     const Context &c = s.ctx[(attr >> 9) & 1u];
     const std::uint32_t x0 = row[10] & 0xFFFFu, x1 = std::min(row[10] >> 16, row[2] * 64u - 1), y0 = row[11] & 0xFFFFu, y1 = std::min(row[11] >> 16, 511u);
@@ -6335,24 +6368,21 @@ void effects(const State &s, const std::uint32_t *words) {
     if (say) std::fprintf(stderr, "[fx] frame %u view %u: frame %X w%u psm %X, z %X psm %X, scissor %u-%u %u-%u, offset %llu %llu, %zu people's triangles, fog %06X\n", words[20], words[19], row[1], row[2], row[3], row[5], row[6], x0, x1, y0, y1,
                           static_cast<unsigned long long>(c.xyoffset & 0xFFFFu) / 16, static_cast<unsigned long long>((c.xyoffset >> 32) & 0xFFFFu) / 16, g_people_now->count, static_cast<unsigned>(s.fogcol & 0xFFFFFFu));
     if (row[3] != 0 || !row[2] || row[2] > 16 || x1 <= x0 || y1 <= y0) return;
-    if (!fx_fill(f, words)) {
+    r.x0 = x0, r.x1 = x1, r.y0 = y0, r.y1 = y1, r.fog = static_cast<std::uint32_t>(s.fogcol), r.caster_z = g_people_caster_z;
+    r.left = static_cast<double>(c.xyoffset & 0xFFFFu) / 16.0, r.top = static_cast<double>((c.xyoffset >> 32) & 0xFFFFu) / 16.0;
+    if (!g_writing && !fx_numbers(f, r, words)) {
         if (say) std::fprintf(stderr, "[fx] no camera to go by\n");
         return;
     }
-    f.width = row[2] * 64u * g_scale;
-    f.height = (y1 < 224 ? 224u : 512u) * g_scale;
-    f.right = (x1 + 1) * g_scale;
-    f.bottom = (y1 + 1) * g_scale;
-    const auto put = [&](int at, double a, double b, double p, double q) { f.v[at][0] = static_cast<float>(a), f.v[at][1] = static_cast<float>(b), f.v[at][2] = static_cast<float>(p), f.v[at][3] = static_cast<float>(q); };
-    put(8, f.width, f.height, 1.0 / f.width, 1.0 / f.height);
-    put(9, g_scale, static_cast<double>(c.xyoffset & 0xFFFFu) / 16.0, static_cast<double>((c.xyoffset >> 32) & 0xFFFFu) / 16.0, f.v[9][3]);
-    put(29, x0 * g_scale, y0 * g_scale, f.right - 1.0, f.bottom - 1.0);
-    put(27, (s.fogcol & 0xFFu) / 255.0, (s.fogcol >> 8 & 0xFFu) / 255.0, (s.fogcol >> 16 & 0xFFu) / 255.0, f.v[27][3]);
-    put(35, row[1], row[2], row[5], row[6]);
-    up_scene(f, row, words[ps2::effects::kView] != 0, !x0 && !y0 && f.right == f.width && f.bottom == f.height);
+    up_scene(r, words[ps2::effects::kView] != 0, !x0 && !y0 && (x1 + 1) * g_scale == r.width() && (y1 + 1) * g_scale == r.height());
+    if (g_writing) {  // the numbers are others for each of its pictures (tape_effects)
+        PeopleWork gone;
+        people_done(gone, r.taa);
+        r.people = gone.now, f.raw = raw;
+    } else up_picture(f, r, nullptr);
     // From the next frame on the draw program notes the depths of this picture.
-    fx_exact(f.width * f.height);
-    g_fx_row = f.width, g_fx_zbp = row[5], g_fx_fbw = row[2];
+    fx_exact(r.width() * r.height());
+    g_fx_row = r.width(), g_fx_zbp = row[5], g_fx_fbw = row[2];
     g_fx_last = frame_count();
     g_commands.push_back({kFx, static_cast<std::uint32_t>(g_fx_jobs.size()), 0, 0});
     g_fx_jobs.push_back(std::move(f));
@@ -6361,6 +6391,8 @@ void effects(const State &s, const std::uint32_t *words) {
     if (g_dec_on) stamp_pages(written, true);
     if (g_fx_jobs.size() >= kFxSlots) flush_all();
 }
+
+#include "tape_play.inl"
 
 void image_begin(const State &s) {
     flush_image();
@@ -6720,6 +6752,18 @@ bool trip_restore(std::uint32_t slot, std::uint32_t offset, std::uint32_t bytes)
 }
 
 static TripCopy g_memory_kept[2];
+namespace {
+WGPUBuffer memory_kept(int slot, std::uint64_t bytes) {  // (tape.inl)
+    TripCopy &t = g_memory_kept[slot & 1];
+    if (t.capacity < bytes) {
+        if (t.buffer) wgpuBufferRelease(t.buffer);
+        t.buffer = make_buffer(bytes, WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst);
+        t.capacity = bytes;
+    }
+    t.scale = g_scale;
+    return t.buffer;
+}
+}  // namespace
 void keep_memory(int slot, std::uint32_t offset, std::uint32_t bytes) {
     TripCopy &t = g_memory_kept[slot & 1];
     const std::uint64_t size = static_cast<std::uint64_t>(bytes) * g_scale * g_scale;
@@ -7004,7 +7048,7 @@ bool attach_surface(const SurfaceTarget &target) {
     rd.fragment = &fragment;
     g_blit = wgpuDeviceCreateRenderPipeline(g_device, &rd);
     wgpuShaderModuleRelease(module);
-    if (g_blit) up_make_blit(), g_overlay.pipeline || make_overlay_pipeline();
+    if (g_blit && !g_overlay.pipeline) make_overlay_pipeline();
     if (const std::string path = os::env("PS2_BLIT_CHECK"); !path.empty() && !g_blit_ref) {
         std::string ref_text;
         if (std::FILE *f = os::open(path.c_str(), "rb")) {
@@ -7187,6 +7231,7 @@ void set_scale(std::uint32_t new_scale) {
         ps2::set_video_scale(g_scale);
         return;
     }
+    tape_forget();
     finish_downloads();
     std::vector<std::uint32_t> base_vram(kMemorySize / 4);
     download(reinterpret_cast<std::uint8_t *>(base_vram.data()), 0, kMemorySize);
@@ -7196,7 +7241,6 @@ void set_scale(std::uint32_t new_scale) {
     drop_stream();
     // the depth round trip's copies stay: each knows its scale, so a read still gives the game its bytes and a put-back at the new scale is refused
 
-    up_forget();
     g_scale = new_scale;
     g_fx_row = 0;
     ps2::set_video_scale(g_scale);
@@ -7252,7 +7296,7 @@ void set_scale(std::uint32_t new_scale) {
 
 void apply_pending_scale() {
     const std::uint32_t wanted = std::clamp<std::uint32_t>(ps2::video_scale(), 1u, 4u);
-    if (wanted == g_scale) return;
+    if (wanted == g_scale || g_writing || g_paused || g_ready) return;  // (a tape is for one resolution: between.inl, step, ends it first)
     // the calling thread (the window's) waits for it either way; with while_busy it takes the window's messages meanwhile (system.hpp)
     if (g_options.while_busy) g_options.while_busy([wanted] { set_scale(wanted); });
     else set_scale(wanted);

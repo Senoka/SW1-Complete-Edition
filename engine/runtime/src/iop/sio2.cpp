@@ -1056,6 +1056,19 @@ void flush_memory_card(bool hurry) { iop::sio2::flush_cards_now(hurry); }
 
 bool memory_card_image(std::vector<std::uint8_t> &out, bool wait) { return iop::sio2::card_image(out, wait); }
 
+bool change_memory_card(const std::vector<std::uint8_t> &card) {
+    using namespace iop::sio2;
+    Card &c = g_card;
+    if (!c.present || !card_problem(card.data(), card.size()).empty()) return false;
+    const std::lock_guard<std::mutex> hold(c.lock);
+    c.data = card;
+    c.term = 0x5A;          // not the 0x55 the card's driver (mcman) left with the old one and asks for each time: a card just put in, which it reads anew
+    c.backed_up = false;    // whatever the time since the last copy
+    c.dirty = true;
+    c.quiet = 0;
+    return true;
+}
+
 // The crash path of the host (host/main.cpp declares it; see save_card_after_crash above for what it does and returns).
 int save_memory_card_after_crash(const char **where) { return iop::sio2::save_card_after_crash(where); }
 

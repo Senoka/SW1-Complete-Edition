@@ -354,17 +354,33 @@ void apply_graphics(bool boot) {
     if (g_distances_known) {
         const std::uint32_t stage = ld32(0x00521214u);
         bool fog = false;
+        // Where the soldiers end: never past the end of the scenery and the fog
+        const auto soldiers_end = [](int screens, std::uint32_t s, float troops, float view) {
+            return std::min(g_distance_original[0][screens][s] * troops, g_distance_original[1][screens][s] * view);
+        };
+        const std::uint32_t view_word = ld32(kGraphics + 0x10u);
+        const float view_had = static_cast<float>(view_word ? view_word : 100u) / 100.0f, view_now = static_cast<float>(g_view_distance.load()) / 100.0f;
+        const int split = ld32(0x00364AF0u - 0x7748u) == 2;  // both screens may have one number for the soldiers and two for the scenery
         for (int k = 0; k < 3; ++k) {
             const DistanceTable &t = kDistances[k];
             const int wanted = t.soldiers ? g_soldier_distance.load() : g_view_distance.load();
             const std::uint32_t had_word = ld32(kGraphics + (t.soldiers ? 0x14u : 0x10u));
             const float had = static_cast<float>(had_word ? had_word : 100u) / 100.0f, now = static_cast<float>(wanted) / 100.0f;
             for (std::uint32_t s = 0; s < kStages; ++s) {
-                stf(t.one + 4 * s, g_distance_original[k][0][s] * now);
-                stf(t.two + 4 * s, g_distance_original[k][1][s] * now);
+                stf(t.one + 4 * s, t.soldiers ? soldiers_end(0, s, now, view_now) : g_distance_original[k][0][s] * now);
+                stf(t.two + 4 * s, t.soldiers ? soldiers_end(1, s, now, view_now) : g_distance_original[k][1][s] * now);
             }
-            if (had == now || stage >= kStages) continue;
+            if (stage >= kStages) continue;
             const float live = ldf(t.live);
+            if (t.soldiers) {
+                for (const int screens : {split, 1 - split})
+                    if (live > 0.0f && (live == soldiers_end(screens, stage, had, view_had) || live == g_distance_original[0][screens][stage] * had)) {
+                        if (const float end = soldiers_end(screens, stage, now, view_now); live != end) stf(t.live, end);
+                        break;
+                    }
+                continue;
+            }
+            if (had == now) continue;
             for (int screens = 0; screens < 2; ++screens)
                 if (live > 0.0f && live == g_distance_original[k][screens][stage] * had) {
                     stf(t.live, g_distance_original[k][screens][stage] * now);
@@ -1727,7 +1743,6 @@ void set_graphics_settings(const GraphicsSettings &s) {
     g_camera_height.store(std::clamp(s.camera_height, 0, 45));
     g_turn_lock.store(s.turn_lock != 0);
     g_center_camera.store(s.center_camera != 0);
-    effects::set_upscaling(s.upscaling);
     g_v_sync.store(s.v_sync != 0);
     g_buttons.store(std::clamp(s.buttons, 0, 2));
     g_right_stick.store(std::clamp(s.right_stick, 0, 3));
@@ -1739,7 +1754,7 @@ std::atomic<bool> g_xbox_pad{false};
 }
 void effects::set_xbox_pad(bool on) { g_xbox_pad = on; }
 bool effects::xbox_buttons() { return g_buttons.load() == 2 || (!g_buttons.load() && g_xbox_pad.load()); }
-GraphicsSettings graphics_settings() { return {g_view_distance.load(), g_soldier_distance.load(), g_on_screen.load(), g_squad_size.load(), g_skip_castles.load(), g_field_of_view.load(), g_camera_height.load(), g_turn_lock.load(), g_center_camera.load(), effects::upscaling(), g_v_sync.load(), g_buttons.load(), g_right_stick.load(), g_fps_unlock.load(), lighter::detail()}; }
+GraphicsSettings graphics_settings() { return {g_view_distance.load(), g_soldier_distance.load(), g_on_screen.load(), g_squad_size.load(), g_skip_castles.load(), g_field_of_view.load(), g_camera_height.load(), g_turn_lock.load(), g_center_camera.load(), g_v_sync.load(), g_buttons.load(), g_right_stick.load(), g_fps_unlock.load(), lighter::detail()}; }
 
 bool widescreen_wanted() {
     const int asked = g_wide_request.load();

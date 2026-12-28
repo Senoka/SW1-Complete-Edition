@@ -32,6 +32,24 @@ bool crowd_strip(const State &s, const std::uint8_t *data, std::uint32_t corners
 void people(bool on);                                    // for the effects (ps2/effects.hpp)
 void effects(const State &s, const std::uint32_t *words);
 void scenery(const State &s, std::uint32_t serial);        // for ps2/hidden.hpp
+// A picture's work, kept once and drawn for several moments (tape.inl, tape_play.inl; between.inl asks)
+struct TapeCorner {  // as the game sent it; w is 1 / q (1 where there is none)
+    std::uint32_t x, y, z;
+    float s, t, w, q;
+};
+struct TapeCamera {  // for one moment
+    float matrix[16], target[3];
+    bool good;
+};
+bool tape_begin(bool looks_back, const TapeCorner *corners, const float *from, std::uint32_t count);
+void tape_pause();  // for others' work in between
+void tape_resume();
+void tape_end();
+void tape_turn();
+void tape_play(float t, bool last, const TapeCamera *cameras, std::size_t many);
+void tape_rest();
+double picture_ms();
+bool scale_waits();  // the resolution is to be changed at the next picture
 void image_begin(const State &s);
 void image_data(const std::uint8_t *data, std::size_t bytes);
 void local_copy(const State &s);

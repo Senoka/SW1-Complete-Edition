@@ -127,14 +127,6 @@
       "defaults": {"scale": "1"}
     },
     {
-      "id": "upscaling",
-      "label": "Upscaling",
-      "group": "Picture",
-      "help": "Draws battles as fine as your screen, without jagged edges. DLSS 4.5 needs a GeForce RTX card, FSR any card with Direct3D 12.",
-      "choices": [{"label": "Off", "set": {"upscaling": "off"}}, {"label": "FSR", "set": {"upscaling": "fsr"}}, {"label": "DLSS", "set": {"upscaling": "dlss"}}],
-      "defaults": {"upscaling": "off"}
-    },
-    {
       "id": "v_sync",
       "label": "V-Sync",
       "group": "Picture",
@@ -211,7 +203,7 @@
       "id": "soldier_distance",
       "label": "Troop Distance",
       "group": "Picture",
-      "help": "How far away soldiers appear.",
+      "help": "How far away soldiers appear, but never past where the land ends: raise View Distance too.",
       "choices": [
         {"label": "Original", "set": {"soldier_distance": "100"}},
         {"label": "140%", "set": {"soldier_distance": "140"}},
@@ -574,7 +566,7 @@
       "id": "smooth_edges",
       "label": "Anti-aliasing",
       "group": "Effects",
-      "help": "No more stairs on slanting edges. TAA is finer. Upscaling does this by itself.",
+      "help": "No more stairs on slanting edges. TAA is finer.",
       "choices": [
         {"label": "Off", "set": {"smooth_edges": "0"}},
         {"label": "FXAA", "set": {"smooth_edges": "1"}},

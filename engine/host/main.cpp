@@ -771,7 +771,8 @@ const int ps2run_compiled_for_fma = 0;
 static void graphics_from_environment() {
     const char *text = std::getenv("PS2_GRAPHICS");
     ps2::GraphicsSettings s;
-    if (text && std::sscanf(text, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", &s.view_distance, &s.soldier_distance, &s.on_screen, &s.squad_size, &s.skip_castles, &s.field_of_view, &s.camera_height, &s.turn_lock, &s.center_camera, &s.upscaling, &s.v_sync, &s.buttons, &s.right_stick, &s.fps_unlock) >= 4) ps2::set_graphics_settings(s);
+    int unused = 0;  // (was UPSCALING)
+    if (text && std::sscanf(text, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", &s.view_distance, &s.soldier_distance, &s.on_screen, &s.squad_size, &s.skip_castles, &s.field_of_view, &s.camera_height, &s.turn_lock, &s.center_camera, &unused, &s.v_sync, &s.buttons, &s.right_stick, &s.fps_unlock) >= 4) ps2::set_graphics_settings(s);
 }
 
 int main(int argc, char **argv) {

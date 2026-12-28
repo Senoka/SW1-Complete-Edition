@@ -136,11 +136,11 @@ template <typename Reach> std::uint32_t card_texture(const std::uint32_t *w, std
     std::uint32_t layer = 0;
     for (std::uint32_t i = 1; i < kept.size() && kept[layer].name; ++i)
         if (!kept[i].name || kept[i].used < kept[layer].used) layer = i;
-    if (kept[layer].name && kept[layer].used == g_serial) return card_no_texture("no layer free");  // all of them are wanted by this very submit
+    if (kept[layer].name && in_use(kept[layer].used)) return card_no_texture("no layer free");  // all of them are wanted by this very submit
     const std::uint32_t levels = top + 1;
     std::uint32_t words = 0;
     for (std::uint32_t n = 0; n < levels; ++n) words += std::max(64u, 64u << kind >> n) * (64u << kind >> n);
-    if (g_card_sheet_serial != g_serial) g_card_sheet_serial = g_serial, g_card_sheet_used = 0;
+    if (g_card_sheet_serial != g_serial + g_lots) g_card_sheet_serial = g_serial + g_lots, g_card_sheet_used = 0;  // (tape.inl: several lots with one g_serial)
     if (g_card_sheet_used + words > kCardSheetWords) return card_no_texture("the sheet is full");
     if (kept[layer].name) g_card_index.erase(kept[layer].name);
     kept[layer] = {name, g_serial};
@@ -924,16 +924,20 @@ void card_targets(std::uint32_t width, std::uint32_t height) {
     g_card_store_group = wgpuDeviceCreateBindGroup(g_device, &d);
 }
 
+WGPUBindGroup card_group_of(WGPUBuffer params, WGPUBuffer data) {
+    WGPUBindGroupEntry e[8] = {};
+    const WGPUBuffer buffers[8] = {g_vram, g_tables, params, data, g_clut, g_scratch, g_cache, g_decoded};
+    for (std::uint32_t i = 0; i < 8; ++i) e[i] = WGPU_BIND_GROUP_ENTRY_INIT, e[i].binding = i, e[i].buffer = buffers[i], e[i].size = i == 2 ? kParamStride : WGPU_WHOLE_SIZE;
+    WGPUBindGroupDescriptor d = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    d.layout = g_card_layout, d.entryCount = 8, d.entries = e;
+    return wgpuDeviceCreateBindGroup(g_device, &d);
+}
+
 void card_encode(WGPUCommandEncoder enc, const CardJob &job, int stamp = -1) {
     card_targets(job.width, job.height);
     if (g_card_group_stale) {
         if (g_card_group) wgpuBindGroupRelease(g_card_group);
-        WGPUBindGroupEntry e[8] = {};
-        const WGPUBuffer buffers[8] = {g_vram, g_tables, g_params, g_data, g_clut, g_scratch, g_cache, g_decoded};
-        for (std::uint32_t i = 0; i < 8; ++i) e[i] = WGPU_BIND_GROUP_ENTRY_INIT, e[i].binding = i, e[i].buffer = buffers[i], e[i].size = i == 2 ? kParamStride : WGPU_WHOLE_SIZE;
-        WGPUBindGroupDescriptor d = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
-        d.layout = g_card_layout, d.entryCount = 8, d.entries = e;
-        g_card_group = wgpuDeviceCreateBindGroup(g_device, &d);
+        g_card_group = card_group_of(g_params, g_data);
         g_card_group_stale = false;
     }
     WGPURenderPassColorAttachment color = WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT;

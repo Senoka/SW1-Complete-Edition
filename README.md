@@ -16,7 +16,7 @@ translated to C++ on your PC and compiled there, from your own discs.
 
 ## How to install
 
-### [Download the newest version](../../releases/latest) (about 150 MB)
+### [Download the newest version](../../releases/latest) (about 105 MB)
 
 Take the file that ends in **Windows-x64.zip**. Everything the setup needs is in it; it does not use the internet.
 
@@ -41,7 +41,7 @@ regions do not work, and neither does an image with both games merged. A `.chd` 
 
 ## What is new
 
-The rest of the game plays as it did on the PlayStation 2. These are in the game's own **OPTIONS**, under **GRAPHICS** and **SETTINGS**:
+The rest of the game plays as it did on the PlayStation 2. These are in the game's own **OPTIONS**, under **GRAPHICS** and **SETTINGS**, except where it says so:
 
 - **One game:** the first game is loaded into Xtreme Legends by itself at the start: every character, story and stage from one menu. It starts right at the
   title menu.
@@ -49,10 +49,10 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **TROOP DETAIL:** soldiers far away can be drawn simpler, for slower PCs. Starts at Ultra, the original look. When a crowd is too much for the PC, soldiers far away are drawn simpler
   by themselves until it keeps up again.
 - **Picture:** true 16:9, up to 4K, more view distance, a wider field of view, a higher camera, three HUD sizes.
-- **UPSCALING:** NVIDIA DLSS 4.5 (GeForce RTX cards) or AMD FSR (any card with Direct3D 12) draw battles as fine as your screen, without jagged edges, whatever
-  RESOLUTION says. The gauges and texts stay as they are.
+- **TROOP DISTANCE:** soldiers appear from farther away, up to where the land ends. To see them farther still, raise **VIEW DISTANCE** too.
 - **FPS UNLOCK:** the game moves in 60 steps a second. On: it draws the pictures between them too, as many as your screen shows (75, 120, 144, 240). Everything
-  keeps its speed. A PC that cannot make them all makes fewer. A screen of 60 shows more only without V SYNC.
+  keeps its speed. A PC that cannot make them all makes fewer, and one with no room for any stays at 60 by itself. A screen of 60
+  shows more only without V SYNC.
 - **V SYNC** on or off, and **ANTI ALIASING** (FXAA or TAA, on the second page).
 - **BUTTONS:** the game shows the buttons of an Xbox or a PlayStation controller, by itself the one you use.
 - **Effects:** 21 of them on a second page (L1 or R1, LB or RB): shadows, lighting, metal, skin and hair, sun shafts, glow, depth of field, weather and more. All off
@@ -61,6 +61,22 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **TURN LOCK:** off lets you turn your attacks for the whole swing.
 - **CENTER CAMERA:** L1 turns the camera behind you at any time.
 - **RIGHT STICK:** moves the camera around you, slow, normal or fast. Off as in the original.
+- **IMPORT:** on the title menu, brings in the saves you have from PCSX2 or a real PlayStation 2. See below.
+
+## Your old saves
+
+Choose **IMPORT** on the title menu. It lists the saves of both games that it finds, newest first; choose one to copy it, then **DONE**.
+
+- **From PCSX2:** they are listed by themselves if PCSX2 is in one of its usual folders. PCSX2's folder cards work too. Not listed? **OTHER FILE** lets you
+  choose the memory card yourself (`Mcd001.ps2` or alike).
+- **From a real PlayStation 2:** bring the save to the PC first. Either copy it onto a USB drive on the console (uLaunchELF does it; the folder as it is, or a
+  `.psu` file), or read the whole memory card with an adapter on the PC. Then plug in the drive, and it is listed; for a file, **OTHER FILE**.
+- **Kinds of files:** whole memory cards (`.ps2`, `.bin`, `.mc2` and others, with or without check bytes), single saves (`.psu`, `.max`, `.xps`, `.sps`, `.psv`),
+  and save folders. Not CodeBreaker's `.cbs`. Only saves of the American games, like the discs.
+- **Xtreme Legends:** goes into the next free of the five places. Yours are never overwritten.
+- **The first Samurai Warriors:** the game asks whether to make a new save with its characters, weapons and items. Say YES and choose a place.
+
+Your files are only read. This game's own card is kept as a copy beside it before anything is written.
 
 ## Keys
 

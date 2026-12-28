@@ -22,6 +22,7 @@ void screen(const Screen &s);
 
 bool marks();                  // the camera has to go with every picture (effects.cpp)
 float pictures();               // how many it draws for each frame of the game at the moment (1: only the game's own)
+float extra_ms();              // what those besides the game's own cost the drawing thread, per frame of the game
 int part();                      // drawing thread: the picture being shown is the game's own (0), or which of those before it (from 1)
 float behind();                // drawing thread: how much of a frame the picture being drawn lies before the game's own (0 to 1)
 int rate();                    // how many pictures a second it makes now; 0: only the game's own

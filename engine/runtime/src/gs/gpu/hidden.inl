@@ -1,4 +1,4 @@
-// Part of gpu.cpp, after upscale.inl: the map of the scenery for hidden.cpp. walls() puts the work where the people begin in the drawing;
+// Part of gpu.cpp, after taa.inl: the map of the scenery for hidden.cpp. walls() puts the work where the people begin in the drawing;
 // encode_walls() carries it out; the map comes back without anybody waiting for it.
 
 struct WallsBack {

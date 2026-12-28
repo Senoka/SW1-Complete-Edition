@@ -4,7 +4,7 @@
   python -I packaging/make_release.py <version> <folder of llvm-mingw> <python-3.x-embed-amd64.zip> [<zip file to write>] [--check=<folder>]
 
 Runs in this repository on Windows, with CMake and Ninja on the PATH, and engine/third_party filled (engine/scripts/setup.sh --native-only and
-fetch_dxc.sh do that; upscaler/README.md says how wgpu-native and engine/third_party/upscaler are made). --check names a folder with games.txt (folders with the games' own files) and private.txt (words that must not be in
+fetch_dxc.sh do that; graphics-library/README.md says how wgpu-native is made). --check names a folder with games.txt (folders with the games' own files) and private.txt (words that must not be in
 the zip); then everything compiled here is compared with them (packaging/checks.py), and nothing is written when something is found.
 
 What goes in: the files of this repository the setup reads, engine/ready (the engine's compiled parts, made without a path of this PC in them),
@@ -115,7 +115,6 @@ def main():
         ready.update(compile_engine(llvm, kind, int(os.environ.get('PS2_JOBS', '4'))))
     third = os.path.join(ENGINE, 'third_party')
     foreign = {'libSDL2.dll.a': 'sdl2/lib/libSDL2.dll.a', 'SDL2.dll': 'sdl2/bin/SDL2.dll', 'libwgpu_native.a': 'wgpu-native/lib/libwgpu_native.a', 'dxcompiler.dll': 'dxc/dxcompiler.dll'}
-    foreign.update({name: 'upscaler/' + name for name in ('swce_upscaler.dll', 'nvngx_dlss.dll', 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll')})  # DLSS and FSR
 
     for path in glob.glob(os.path.join(third, 'shaders', '*.dxil')):  # translated beforehand (runtime/src/gs/gpu/gpu.cpp, keep_shaders)
         foreign['shaders/' + os.path.basename(path)] = 'shaders/' + os.path.basename(path)

@@ -224,7 +224,7 @@ void Builder::add(const std::uint32_t *prims, std::uint32_t from, std::uint32_t 
         if (rows <= 0) continue;
         spans.ensure(static_cast<std::size_t>(rows));  // at most one span per tile row
         const std::uint16_t prim = static_cast<std::uint16_t>(i);
-        if ((rec[1] & kKindMask) != 0 || tx1 - tx0 < 2) {
+        if ((rec[1] & kKindMask) != 0 || rec[1] >> 31 || tx1 - tx0 < 2) {  // (bit 31: its box holds two places, gpu.cpp, kMoves)
             const std::uint16_t len = static_cast<std::uint16_t>(tx1 - tx0 + 1);
             std::uint32_t row_base = static_cast<std::uint32_t>(ty0) * per_row + static_cast<std::uint32_t>(tx0);
             if (!strips) {

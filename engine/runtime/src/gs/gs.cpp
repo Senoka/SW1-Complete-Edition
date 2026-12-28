@@ -892,6 +892,9 @@ void transfer(const State &s, std::uint64_t dir) {
     }
 }
 
+std::uint32_t g_source = 0;
+bool g_sources = false;
+
 [[gnu::always_inline]] static inline void vertex(std::uint32_t x, std::uint32_t y, std::uint32_t z, std::uint8_t f, bool draw) {
     State &s = g_state;
     if (s.count >= 3) s.count = 2;
@@ -899,7 +902,8 @@ void transfer(const State &s, std::uint64_t dir) {
     v.x = x;
     v.y = y;
     v.z = z;
-    v.f = f;
+    v.last(f, g_source);
+    g_source += g_source != 0;
     v.r = static_cast<std::uint8_t>(s.rgbaq);
     v.g = static_cast<std::uint8_t>(s.rgbaq >> 8);
     v.b = static_cast<std::uint8_t>(s.rgbaq >> 16);
@@ -1163,7 +1167,7 @@ void write_packed(std::uint32_t reg, const Reg128 &q) {
         Vertex &v = s.queue[i];
         v.x = w[8] & 0xFFFFu, v.y = w[9] & 0xFFFFu;
         v.z = xyzf ? (w[10] >> 4) & 0xFFFFFFu : w[10];
-        v.f = xyzf ? static_cast<std::uint8_t>(w[11] >> 4) : static_cast<std::uint8_t>(s.fog >> 56);
+        v.last(xyzf ? static_cast<std::uint8_t>(w[11] >> 4) : static_cast<std::uint8_t>(s.fog >> 56), g_source ? g_source - 2 + static_cast<std::uint32_t>(i) : 0u);
         v.r = static_cast<std::uint8_t>(w[4]), v.g = static_cast<std::uint8_t>(w[5]), v.b = static_cast<std::uint8_t>(w[6]), v.a = static_cast<std::uint8_t>(w[7]);
         std::memcpy(&v.q, w + 2, 4);
         std::memcpy(&v.s, w, 8);
@@ -1185,6 +1189,7 @@ template <bool Xyzf>
     const std::uint8_t *p = data;
 #ifdef PS2_GPU
     if (s.count == 0 && triplets >= 3 && gpu_on() && !cpu_raster() && !trace::any() && gpu::crowd_strip(s, data, triplets, Xyzf)) {
+        if (g_source) g_source += triplets;
         strip_end(data + static_cast<std::size_t>(triplets - 2) * 48, Xyzf);
         return triplets * 3u;
     }
@@ -1215,7 +1220,8 @@ template <bool Xyzf>
         v.x = q2.w[0] & 0xFFFFu;
         v.y = q2.w[1] & 0xFFFFu;
         v.z = Xyzf ? ((q2.w[2] >> 4) & 0xFFFFFFu) : q2.w[2];
-        v.f = Xyzf ? static_cast<std::uint8_t>((q2.w[3] >> 4) & 0xFFu) : static_cast<std::uint8_t>(s.fog >> 56);
+        v.last(Xyzf ? static_cast<std::uint8_t>((q2.w[3] >> 4) & 0xFFu) : static_cast<std::uint8_t>(s.fog >> 56), g_source);
+        g_source += g_source != 0;
         v.r = r;
         v.g = g;
         v.b = b;
@@ -1298,7 +1304,12 @@ static void write_packed_generic(std::uint32_t reg, const Reg128 &q) {
                               (static_cast<std::uint64_t>((q.w[2] >> 4) & 0xFFFFFFu) << 32) |
                               (static_cast<std::uint64_t>((q.w[3] >> 4) & 0xFFu) << 56)); break;
     case 0xD: write(0x0D, (q.w[0] & 0xFFFFu) | (static_cast<std::uint64_t>(q.w[1] & 0xFFFFu) << 16) | (static_cast<std::uint64_t>(q.w[2]) << 32)); break;
-    case 0xE: write(static_cast<std::uint32_t>(q.d[1] & 0xFFu), q.d[0]); break;
+    case 0xE: {  // (between.inl: numbered corners are never A+D)
+        const std::uint32_t source = std::exchange(g_source, 0u);
+        write(static_cast<std::uint32_t>(q.d[1] & 0xFFu), q.d[0]);
+        g_source = source;
+        break;
+    }
     case 0xF: break;
     default: write(reg, q.d[0]); break;
     }

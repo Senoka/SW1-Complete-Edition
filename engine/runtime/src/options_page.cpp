@@ -11,6 +11,7 @@
 //
 // The words the game does not have are put together from the letters of the words it has, which are in its memory anyway; this file only
 // knows where each letter stands. Q's tail, X, Y and Z are drawn here, because none of the menu's words has them.
+#include "ps2/card_import.hpp"
 #include "ps2/effects.hpp"
 #include "ps2/memory.hpp"
 #include "ps2/system.hpp"
@@ -43,10 +44,13 @@ constexpr u32 kDrawSettings = 0x006C0170u, kInputSettings = 0x006BBD40u;  // the
 constexpr int kSettingsPage = 1, kPage = 18, kEffectsPage = 19, kMainRow = 6;  // our pages; our line on the first page
 
 enum Kind { kMainDraw, kMainInput, kPageDraw, kPageInput };
-enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kDetail, kResolution, kUpscale, kVSync, kUnlock, kWide, kHud, kButtons, kDefault, kDone, kRows };
+enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kDetail, kResolution, kVSync, kUnlock, kWide, kHud, kButtons, kDefault, kDone, kRows };
 // Both pages have more rows than fit, so they show kShown of them around the chosen one.
 constexpr int kPresetRow = 0, kFirstEffect = 1, kEffectsDefault = kFirstEffect + effects::kCount, kEffectsDone = kEffectsDefault + 1, kEffectsRows = kEffectsDone + 1, kShown = 9;
-constexpr u32 kEffectsRow = kRow + 4u, kEffectsTop = kRow + 8u, kOnOurs = kRow + 0xCu, kTop = kRow + 0x10u;  // kOnOurs: which of our rows of SETTINGS is the chosen one, from 1; 0 none
+constexpr u32 kEffectsRow = kRow + 4u, kEffectsTop = kRow + 8u, kOnOurs = kRow + 0xCu, kTop = kRow + 0x10u, kImportRow = kRow + 0x14u, kImportTop = kRow + 0x18u;  // kOnOurs: which of our rows of SETTINGS is the chosen one, from 1; 0 none
+
+// The IMPORT page is page 18 too, when Options was opened by IMPORT on the title menu. Words the game's code knows as well (tools/graphics_code.py, import_section):
+constexpr u32 kImport = 0x08AEFF20u, kBackFromImport = kImport + 4u, kCopied = kImport + 8u;  // kImport: 1 wanted, 2 open
 
 // ---- the lettering
 struct Seed {
@@ -59,7 +63,8 @@ constexpr Seed kLetters[] = {
     {'I', 108, 56, 8, 9}, {'L', 109, 94, 8, 9}, {'M', 109, 38, 8, 9},  {'N', 92, 89, 8, 9},  {'O', 111, 26, 8, 9}, {'P', 11, 44, 8, 11}, {'R', 12, 66, 8, 9},
     {'S', 139, 10, 8, 9}, {'T', 139, 52, 7, 9}, {'U', 109, 106, 8, 9}, {'V', 111, 6, 8, 9},  {'W', 92, 35, 8, 9}};
 constexpr Seed kHeading[] = {{'G', 138, 164, 8, 14}, {'R', 84, 179, 8, 14}, {'A', 141, 35, 8, 14}, {'P', 221, 25, 8, 9},
-                             {'H', 144, 31, 8, 15, 45}, {'I', 221, 78, 8, 9},  {'C', 144, 19, 8, 14}, {'S', 84, 18, 8, 14}};
+                             {'H', 144, 31, 8, 15, 45}, {'I', 221, 78, 8, 9},  {'C', 144, 19, 8, 14}, {'S', 84, 18, 8, 14},
+                             {'M', 16, 49, 8, 9},  {'O', 107, 35, 8, 15}, {'T', 107, 139, 7, 15}};
 
 constexpr int kHeight = 40;
 struct Picture {
@@ -302,18 +307,20 @@ Picture finish(const Picture &word, Style style) {
 }
 
 // ---- the page's own archive, in the game's format
-constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIELD OF VIEW", "CAMERA HEIGHT", "SOLDIERS", "SQUAD SIZE", "TROOP DETAIL", "RESOLUTION", "UPSCALING", "V SYNC", "FPS UNLOCK", "WIDESCREEN", "HUD SIZE", "BUTTONS", "DEFAULT", "DONE", "GRAPHICS",
+constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIELD OF VIEW", "CAMERA HEIGHT", "SOLDIERS", "SQUAD SIZE", "TROOP DETAIL", "RESOLUTION", "V SYNC", "FPS UNLOCK", "WIDESCREEN", "HUD SIZE", "BUTTONS", "DEFAULT", "DONE", "GRAPHICS",
                                         // the second page, in the order of effects::Effect
                                         "PRESET", "SHADOWS", "LIGHTING", "METAL", "SKIN AND HAIR", "SUN HEIGHT", "SOFT SHADE", "SUN SHAFTS", "CLOUD SHADOWS", "GLOW", "DEPTH OF FIELD", "MIST", "WET GROUND", "WEATHER",
                                         "MOTION BLUR", "COLORS", "BRIGHTNESS", "ANTI ALIASING", "SHARPNESS", "VIGNETTE", "FILM GRAIN", "LENS FRINGE",
                                         // our rows of the SETTINGS page
-                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK"};
-constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 4;
-static_assert(std::size(kLabels) == kLabelOurs + kOurs);
+                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK",
+                                        // the IMPORT page
+                                        "OTHER FILE"};
+constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 4, kLabelFile = kLabelOurs + kOurs;
+static_assert(std::size(kLabels) == kLabelFile + 1);
 constexpr std::string_view kWords[] = {"NORMAL", "LARGE", "HUGE", "MEDIUM", "SMALL", "OFF", "ON", "LOW", "HIGH", "ULTRA", "PETALS", "LEAVES", "DUST", "FIREFLIES", "RAIN", "SNOW",
-                                       "VIVID", "WARM", "COLD", "FILM", "PAINTED", "MONO", "FSR", "DLSS", "FXAA", "TAA", "AUTO", "PS", "XBOX", "SLOW", "FAST"};
-enum Word { kNormal, kLarge, kHuge, kMedium, kSmall, kOff, kOn, kLow, kHigh, kUltra, kPetals, kLeaves, kDust, kFireflies, kRain, kSnow, kVivid, kWarm, kCold, kFilm, kPainted, kMono, kFsr, kDlss, kFxaa, kTaa, kAuto, kPs, kXbox, kSlow, kFast };
-enum Art { kArtHeading, kArtLabels, kArtWords = kArtLabels + 2 * static_cast<int>(std::size(kLabels)), kArtBars = kArtWords + 2 * static_cast<int>(std::size(kWords)), kArtCount = kArtBars + 4 };
+                                       "VIVID", "WARM", "COLD", "FILM", "PAINTED", "MONO", "FXAA", "TAA", "AUTO", "PS", "XBOX", "SLOW", "FAST"};
+enum Word { kNormal, kLarge, kHuge, kMedium, kSmall, kOff, kOn, kLow, kHigh, kUltra, kPetals, kLeaves, kDust, kFireflies, kRain, kSnow, kVivid, kWarm, kCold, kFilm, kPainted, kMono, kFxaa, kTaa, kAuto, kPs, kXbox, kSlow, kFast };
+enum Art { kArtHeading, kArtLabels, kArtWords = kArtLabels + 2 * static_cast<int>(std::size(kLabels)), kArtBars = kArtWords + 2 * static_cast<int>(std::size(kWords)), kArtImport = kArtBars + 4, kArtCount };
 
 std::vector<u8> g_archive;  // made once a run; the game's memory gets a copy
 constexpr int kWordLeft = 10, kWordMiddle = 17;            // in a word's picture: where its first letter begins, and the middle of the letters
@@ -402,6 +409,9 @@ bool make_archive(u32 archive) {
         std::vector<u8> &f = files.back();
         for (std::size_t at = 64 + four.index.size() / 2, i = 0; at + 4 <= f.size(); at += 4, ++i) std::memcpy(f.data() + at, &colours[i % 16], 4);
     }
+    const Picture import = heading.word("IMPORT", 10, 2, 200);
+    if (!import.width) return false;
+    add(finish(import, Style::heading), 25, 25, 0);
     std::vector<u8> out((4 + 4 * files.size() + 15) & ~std::size_t{15}, 0);
     const auto put = [&out](std::size_t at, u32 v) { std::memcpy(out.data() + at, &v, 4); };
     put(0, static_cast<u32>(files.size()));
@@ -529,14 +539,6 @@ bool change(int row, int step) {
         set_video_scale(static_cast<u32>(next));
         return true;
     }
-    case kUpscale: {  // (over the ones this PC cannot do)
-        int next = s.upscaling;
-        do next += step;
-        while (next > 0 && next <= 2 && !(effects::upscalers() & 1u << next));
-        if (next < 0 || next > 2) return false;
-        s.upscaling = next;
-        break;
-    }
     case kVSync: {
         const int next = move(s.v_sync, 1);
         if (next == s.v_sync) return false;
@@ -583,7 +585,8 @@ std::string text_of(int row) {
         break;
     case kTroop:
         if (s.soldier_distance == 100) return "How far away soldiers appear. Now as in the original game.";
-        std::snprintf(b, sizeof b, "How far away soldiers appear. Now %d%% of the original game.", s.soldier_distance);
+        // (they end where the scenery ends at the latest: apply_graphics)
+        std::snprintf(b, sizeof b, s.soldier_distance > s.view_distance ? "How far away soldiers appear, up to VIEW DISTANCE. Now %d%%." : "How far away soldiers appear. Now %d%% of the original game.", s.soldier_distance);
         break;
     case kFov: {
         if (s.field_of_view == 30) return "How wide you see. Now as in the original game.";
@@ -604,12 +607,6 @@ std::string text_of(int row) {
     case kResolution: {
         static const char *const kNames[] = {"480p, as on PlayStation 2", "720p", "1080p", "4K"};
         return std::string("Sharpness of the picture. Now ") + kNames[scale() - 1] + ".";
-    }
-    case kUpscale: {
-        const bool can = effects::upscalers() & 1u << s.upscaling;
-        if (!s.upscaling) return effects::upscalers() ? "Draws battles much finer than RESOLUTION. Off for now." : "Needs a graphics card with Direct3D 12.";
-        if (!can) return s.upscaling == 2 ? "DLSS needs a GeForce RTX graphics card." : "FSR needs a graphics card with Direct3D 12.";
-        return s.upscaling == 2 ? "NVIDIA DLSS 4.5 draws battles fine enough for your screen." : "AMD FSR draws battles fine enough for your screen.";
     }
     case kVSync: return s.v_sync ? "Pictures wait for the screen. No torn pictures." : "Pictures do not wait. Quicker, but they can tear.";
     case kUnlock: {
@@ -685,7 +682,7 @@ std::string text_of_effect(int row) {
                                          "Soft shade in corners and under feet.", "Beams of light from the sun.", "Shadows of clouds drift over the land.", "Bright things shine: sparks, fire, blades.",
                                          "What is far away gets soft, as in a film.", "Mist in the distance and over low ground.", "In the rain, wet ground mirrors the battle.",
                                          "Petals, leaves, dust, fireflies, rain or snow.", "Fast camera turns get smooth.", "The mood: vivid, warm, cold, film, painted, mono.",
-                                         "Makes dark battlefields easier to see.", "Smooth edges. TAA is finer. FSR and DLSS do it by themselves.", "Brings out the detail of the picture.", "The corners of the picture get darker.",
+                                         "Makes dark battlefields easier to see.", "Smooth edges. TAA is finer.", "Brings out the detail of the picture.", "The corners of the picture get darker.",
                                          "Fine grain, as on film.", "Slight color edges, as from a lens."};
     static_assert(std::size(kTexts) == effects::kCount);
     if (row == kPresetRow) {
@@ -771,7 +768,6 @@ u32 draw_page(u32 s) {
             list.picture(archive, widescreen_wanted() ? 0x24 : 0x33, 0x12C, y - 2, f.all);
             list.picture(archive, widescreen_wanted() ? 0x34 : 0x25, 0x1AC, y - 2, f.all);
             break;
-        case kUpscale: words(y, {{kOff, 0x11C}, {kFsr, 0x186}, {kDlss, 0x1F2}}, now.upscaling); break;
         case kVSync: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.v_sync); break;
         case kUnlock: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.fps_unlock); break;
         case kButtons: words(y, {{kAuto, 0x11C}, {kPs, 0x18E}, {kXbox, 0x1F2}}, now.buttons); break;
@@ -1009,7 +1005,7 @@ u32 input_page(u32 s) {
         GraphicsSettings first;
         const GraphicsSettings now = graphics_settings();
         for (const auto member : kOurSettings) first.*member = now.*member;  // (those are on another page)
-        first.upscaling = now.upscaling, first.v_sync = now.v_sync, first.fps_unlock = now.fps_unlock, first.buttons = now.buttons;  // (and those are about the PC)
+        first.v_sync = now.v_sync, first.fps_unlock = now.fps_unlock, first.buttons = now.buttons;  // (and those are about the PC)
         set_graphics_settings(first);
         list.sound(1);
     }
@@ -1049,6 +1045,139 @@ u32 input_effects(u32 s) {
     return list.end();
 }
 
+// ---- IMPORT: the saves found on this PC, then OTHER FILE and DONE. The cursor counts the saves; from kAfterSaves on it is one of the two rows after them, so
+// that it stays there while more saves are found.
+// Eight rows here: nine full of letters were 666 pieces of the 658 a frame has room for (its count: 3917C0, 70 bytes each), and the heading was gone.
+constexpr int kImportShown = 8;
+constexpr int kAfterSaves = 0x1000;
+std::string g_said;  // what came of the last choice, until the cursor moves
+
+int import_cursor(int saves) {
+    const int at = static_cast<int>(ld32(kImportRow));
+    return at >= kAfterSaves ? saves + std::min(at - kAfterSaves, 1) : std::clamp(at, 0, saves);
+}
+int import_top(int rows, int chosen) {
+    const int most = std::max(0, rows - kImportShown), top = std::clamp(static_cast<int>(ld32(kImportTop)), 0, most);
+    return std::clamp(std::clamp(top, std::max(0, chosen + 1 + (chosen + 1 < rows) - kImportShown), std::max(0, chosen - 1)), 0, most);
+}
+
+// Texts in the game's letters, of any size and light; at the end what the game had is put back.
+class Texts {
+public:
+    explicit Texts(List &list) : list_(list), light_(ld32(kLight)), wide_(ld32(kWide)), high_(ld32(kHigh)) {}
+    void write(const std::string &words, int x, int y, int bright, int alpha, int wide, int high) {
+        if (words.empty()) return;
+        list_.poke(kLight, static_cast<u32>(alpha) << 24 | static_cast<u32>(bright * alpha / 128) * 0x010101u);
+        list_.poke(kWide, static_cast<u32>(wide));
+        list_.poke(kHigh, static_cast<u32>(high));
+        const std::size_t length = std::min<std::size_t>(words.size(), 127);
+        for (std::size_t i = 0; i <= length; ++i) st8(at_ + static_cast<u32>(i), i < length ? static_cast<u8>(words[i]) : 0);
+        list_.call(0x001CB640u, {static_cast<int>(at_), x, y, 3});
+        at_ += 128u;
+    }
+    void end() {
+        list_.poke(kLight, light_);
+        list_.poke(kWide, wide_);
+        list_.poke(kHigh, high_);
+    }
+
+private:
+    static constexpr u32 kLight = 0x0052FA30u, kWide = 0x0052FA14u, kHigh = 0x0052FA18u;
+    List &list_;
+    u32 light_, wide_, high_, at_ = kText;
+};
+
+u32 draw_import(u32 s) {
+    List list;
+    if (!art_ready(ld32(s))) return list.end();
+    card_import::stay_open();
+    const std::vector<card_import::Row> found = card_import::rows();
+    const int saves = static_cast<int>(found.size()), rows = saves + 2, chosen = import_cursor(saves), top = import_top(rows, chosen);
+    const Fade f = fade_of(s, 478);
+    Texts texts(list);
+    for (int i = 0; i < kImportShown && top + i < rows; ++i) {
+        const int row = top + i, y = shown_y(i), x = std::min(30, f.start - 48 * i);
+        if (row == saves + 1) list.bar_colour(3);
+        if (f.settled) list.bar(-0xC2, y, i, row == chosen);
+        if (row >= saves) {
+            list.picture(kArt, label_picture(row == saves ? kLabelFile : static_cast<int>(kDone), row == chosen), x, y, f.label);
+            continue;
+        }
+        const card_import::Row &r = found[static_cast<std::size_t>(row)];
+        const int bright = row == chosen ? 128 : 84;
+        texts.write(r.game == card_import::Game::legends ? "Xtreme Legends" : "Samurai Warriors", x + 12, y + 8, bright, f.all, 12, 20);
+        texts.write(r.date, x + 210, y + 8, bright, f.all, 12, 20);
+        texts.write(r.taken ? "Copied" : r.file, x + 340, y + 8, bright, f.all, 12, 20);
+        list.line(y + 29, f.all);
+    }
+    list.bar_colour(0);
+    std::string text = g_said;
+    if (card_import::browsing()) text = "Choose a memory card or a save in the window.";
+    else if (!text.empty()) {}
+    else if (chosen < saves) text = found[static_cast<std::size_t>(chosen)].taken ? "This one is on your card now. DONE loads it." : "A save " + found[static_cast<std::size_t>(chosen)].where + ". Choose it to copy it onto your card.";
+    else if (chosen == saves + 1) text = card_import::copied() ? "Loads your saves, then back to the title." : "Back to the title.";
+    else if (!card_import::first_look_done()) text = "Looking for saves of PCSX2 and on USB drives...";
+    else text = saves ? "Choose a memory card or a save yourself." : "No saves found. Put in a USB drive, or choose a file.";
+    texts.write(text, 0x28, 0x172, 128, f.all, 12, 20);
+    texts.end();
+    return list.end();
+}
+
+u32 input_import(u32 s) {
+    List list;
+    const auto leave = [&](int sound) {
+        g_said.clear();
+        st32(kBackFromImport, 1);
+        st32(kCopied, static_cast<u32>(card_import::reload()));
+        list.call(0x001CABB0u, {0x14});  // the picture gets dark, and Options ends: what the game does for triangle on its first page (6BBABC)
+        list.call(0x00268A70u, {});
+        st32(s + 0x24u, 1);
+        list.sound(sound);
+        return list.end();
+    };
+    if (!art_ready(ld32(s))) return leave(2);
+    list.call(0x00268950u, {static_cast<int>(kArt), kArtImport});
+    const Buttons b;
+    const int saves = static_cast<int>(card_import::rows().size()), rows = saves + 2, chosen = import_cursor(saves);
+    const auto choose = [&](int next, bool quiet = false) {
+        st32(kImportRow, static_cast<u32>(next >= saves ? kAfterSaves + next - saves : next));
+        st32(kImportTop, static_cast<u32>(import_top(rows, next)));
+        if (quiet) return;
+        g_said.clear();
+        list.sound(0);
+    };
+    if (card_import::browsing()) return list.end();
+    if (std::size_t row = 0; card_import::news(g_said, row)) {
+        if (row < static_cast<std::size_t>(saves)) choose(static_cast<int>(row), true);
+    } else if (b.repeated & (kUp | kDown)) {
+        choose((chosen + (b.repeated & kUp ? rows - 1 : 1)) % rows);
+    } else if (b.pressed & kTriangle || (b.pressed & (kCross | kStart) && chosen == saves + 1)) {
+        return leave(b.pressed & kTriangle ? 2 : 1);
+    } else if (b.pressed & kStart) {
+        choose(saves + 1);
+    } else if (b.pressed & kCross && chosen == saves) {
+        g_said.clear();
+        card_import::browse();
+        list.sound(1);
+    } else if (b.pressed & kCross) {
+        g_said = card_import::take(static_cast<std::size_t>(chosen));
+        choose(chosen, true);
+        list.sound(1);
+    }
+    return list.end();
+}
+
+u32 open_import(u32 s) {
+    st32(kImport, 2);
+    st32(kImportRow, 0);
+    st32(kImportTop, 0);
+    g_said.clear();
+    card_import::open_page();
+    st32(s + 0x28u, static_cast<u32>(kPage));
+    st32(s + 0x2Cu, static_cast<u32>(kPage));
+    return draw_import(s);
+}
+
 }  // namespace
 
 // Every frame: while the Options overlay is in memory, its tables know our routines.
@@ -1070,6 +1199,11 @@ void frame() {
 // System call 0xA0, made by our routines: the list of what they call then.
 u32 calls(u32 s, u32 kind) {
     const bool second = ld32(s + 0x28u) == static_cast<u32>(kEffectsPage), settings = ld32(s + 0x28u) == static_cast<u32>(kSettingsPage);
+    if (kind == kMainDraw && ld32(kImport)) {
+        if (ld32(kImport) == 1 && ld32(s + 0x20u) & 1u) return open_import(s);
+        st32(kImport, 0);  // (OPTIONS itself was chosen this time)
+    }
+    if (kind >= kPageDraw && !settings && !second && ld32(kImport) == 2) return kind == kPageDraw ? draw_import(s) : input_import(s);
     switch (kind) {
     case kMainDraw: return draw_main(s);
     case kMainInput: return input_main(s);
