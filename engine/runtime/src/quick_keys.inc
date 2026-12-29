@@ -557,6 +557,22 @@ void prune() {
     }
 }
 
+// Which game program a quick save belongs to: its memory holds the program itself with our changes, and the code compiled for another version of it
+// would not fit (the game can hang). In the name of the file, so that the player can be told.
+const std::string &program_mark() {
+    static const std::string mark = [] {
+        std::uint32_t h = 0x811C9DC5u;
+        const auto add = [&](std::uint64_t v) {
+            for (int i = 0; i < 8; ++i) h = (h ^ static_cast<std::uint8_t>(v >> (8 * i))) * 0x01000193u;
+        };
+        for (const Patch &p : g_options.patches) add(p.place), add(p.bytes), add(p.address), add(p.value);
+        char text[16];
+        std::snprintf(text, sizeof text, "_p%08x", h);
+        return std::string(text);
+    }();
+    return mark;
+}
+
 std::string unique_name(const fs::path &dir, const std::string &name) {
     std::error_code error;
     std::string candidate = name;
@@ -567,7 +583,7 @@ std::string unique_name(const fs::path &dir, const std::string &name) {
 // A state file that machine_state can read: right magic and version at the start, the "end" tag at the end. Checked before a load
 // that replaces a running machine, since a file that fails half way would leave nothing to go on with.
 bool looks_like_state(const std::vector<std::uint8_t> &data) {
-    if (data.size() < 12 + 8 + kRamSize || std::memcmp(data.data(), kStateMagic, sizeof kStateMagic) != 0) return false;
+    if (data.size() < 12 + 8 + kGameRamSize || std::memcmp(data.data(), kStateMagic, sizeof kStateMagic) != 0) return false;
     std::uint32_t version = 0;
     std::memcpy(&version, data.data() + sizeof kStateMagic, sizeof version);
     static const char kEnd[8] = {'e', 'n', 'd', 0, 0, 0, 0, 0};
@@ -611,7 +627,7 @@ void save() {
     case Serialized::done: break;
     }
     g_tries[0] = 0;
-    const std::string name = unique_name(dir, "quick_" + stamp() + "_" + frame_text());
+    const std::string name = unique_name(dir, "quick_" + stamp() + "_" + frame_text() + program_mark());
     std::vector<std::uint8_t> card;
     const bool has_card = memory_card_image(card, true);
     const fs::path file = dir / (name + ".state");
@@ -638,6 +654,10 @@ void load() {
         return;
     }
     const fs::path file = all.back();
+    if (os::utf8(file.filename()).find(program_mark()) == std::string::npos) {
+        notice(4, "The quick save is from another version of the game. Press F5 to make a new one.");
+        return;
+    }
     std::vector<std::uint8_t> data;
     if (!read_whole(file, data) || !looks_like_state(data)) {
         notice(4, "The newest quick save cannot be used: " + os::utf8(file.filename()));

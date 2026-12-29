@@ -161,6 +161,7 @@ bool make_overlay_pipeline();
 void walls_after_submit();                          // hidden.inl
 extern bool g_walls_open;
 const std::uint8_t *buttons_upload(const std::uint8_t *bytes, std::size_t size);  // buttons.inl
+const std::uint8_t *buttons_table(const std::uint8_t *bytes, std::size_t size);
 void buttons_refresh();
 extern int g_buttons_shown;
 // The draw program with mipmap levels (HAS_MIP = true in gs.wgsl) takes as long to translate as all the others together on FXC, so it is built
@@ -3796,6 +3797,7 @@ void submit(WGPUTextureView present_view);
 
 std::uint64_t queue_upload(const std::uint8_t *bytes, std::size_t size, std::uint32_t lead_bits) {
     if (g_image.dbp == 0x35A0u && g_image.dpsm == PSMT4) [[unlikely]] bytes = buttons_upload(bytes, size);
+    if (g_image.dbp == 0x3F02u && g_image.dpsm == PSMCT32) [[unlikely]] bytes = buttons_table(bytes, size);
     Image &im = g_image;
     const std::uint64_t bits = static_cast<std::uint64_t>(size) * 8;
     if (bits <= lead_bits) return 0;
@@ -7804,6 +7806,7 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
 }
 
 bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height) {
+    if (!g_surface) buttons_refresh();  // (a run without a window)
     g_last_src = src;
     apply_pending_scale();
     flush_all();

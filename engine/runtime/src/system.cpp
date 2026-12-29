@@ -1753,7 +1753,10 @@ namespace {
 std::atomic<bool> g_xbox_pad{false};
 }
 void effects::set_xbox_pad(bool on) { g_xbox_pad = on; }
-bool effects::xbox_buttons() { return g_buttons.load() == 2 || (!g_buttons.load() && g_xbox_pad.load()); }
+bool effects::xbox_buttons() {
+    static const bool test = os::env("PS2_BUTTONS") == "xbox";  // for a run without a window
+    return test || g_buttons.load() == 2 || (!g_buttons.load() && g_xbox_pad.load());
+}
 GraphicsSettings graphics_settings() { return {g_view_distance.load(), g_soldier_distance.load(), g_on_screen.load(), g_squad_size.load(), g_skip_castles.load(), g_field_of_view.load(), g_camera_height.load(), g_turn_lock.load(), g_center_camera.load(), g_v_sync.load(), g_buttons.load(), g_right_stick.load(), g_fps_unlock.load(), lighter::detail()}; }
 
 bool widescreen_wanted() {
