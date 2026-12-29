@@ -5,6 +5,9 @@
 // game's camera gets the higher place and the wider angle right before it is handed over, and its own numbers again behind that. So the
 // game goes on moving the camera it knows, by its own rules. The game's own test for walls (160720) decides how high it may go.
 //
+// While the player aims a bow the camera is their eye, 20 from the point it looks at (behind them: about 750). The ring to aim with and the arrow go by the
+// game's camera, so all but FIELD OF VIEW stays out of it then.
+//
 // The camera's record: +00 its place, +10 what it looks at, +20 pitch, +24 heading, +30 the angle from top to bottom, +3C the view. Heights
 // grow downwards. The angle of the camera behind the player is 30 degrees.
 #include "ps2/memory.hpp"
@@ -29,6 +32,7 @@ constexpr u32 kSticks = 0x0036D37Eu;  // of the first controller, as it sent the
 constexpr u32 kTurned = 0x44u;  // of a character: the way it faces
 constexpr u32 kTurns[7] = {0, 1, 2, 4, 5, 6, 9};  // words of the camera: its place, what it looks at, its heading
 constexpr float kTiltLeast = -12.0f, kTiltMost = 42.0f;  // degrees, RIGHT STICK
+constexpr float kEye = 40.0f;  // nearer to what it looks at: the player's eye, aiming
 constexpr float kPi = std::numbers::pi_v<float>, kDegree = kPi / 180.0f, kSteepest = 72.0f * kDegree, kFlattest = 2.0f * kDegree;
 
 float ldf(u32 at) { return std::bit_cast<float>(ld32(at)); }
@@ -101,9 +105,9 @@ void center(View &v, u32 player, u32 man, bool on) {
     around(std::copysign(std::min(size, std::max(0.2f * size, 0.04f)), miss));
 }
 
-// RIGHT STICK (the game itself has no use for it): across takes the camera around the player, up and down tilts it on top of CAMERA HEIGHT. The game's
+// RIGHT STICK (the game itself has no use for it): across takes the camera around the player, up looks up and down looks down (INVERT CAMERA: the other way round), on top of CAMERA HEIGHT. The game's
 // camera goes on from where it was taken: it keeps its distance, stays there while the player stands, and swings behind them again as they run.
-void stick(View &v, u32 player, int speed, bool special) {
+void stick(View &v, u32 player, int speed, bool invert, bool special) {
     v.across = 0;
     if (!speed) v.tilt = 0;
     if (!speed || special) return;
@@ -116,7 +120,7 @@ void stick(View &v, u32 player, int speed, bool special) {
     const float fast = speed == 1 ? 0.55f : speed == 2 ? 1.0f : 1.6f;
     v.swing = 0, v.moved = frame_count();
     v.across = 2.6f * fast * s[0];
-    v.tilt = std::clamp(v.tilt - 1.1f * fast * s[1], kTiltLeast, kTiltMost);
+    v.tilt = std::clamp(v.tilt + (invert ? -1.1f : 1.1f) * fast * s[1], kTiltLeast, kTiltMost);
     if (v.across != 0) around(v.across * kDegree);
 }
 
@@ -161,17 +165,19 @@ u32 begin(u32 cam, u32 player, u32 man) {
     g_now = &v;
     const GraphicsSettings s = graphics_settings();
     const bool special = ld32(kSpecial) != 0;  // an attack or the like has a camera of its own now
-    center(v, index, man, s.center_camera && !special);
+    const float ex = ldf(cam + 0x10u) - ldf(cam), ey = ldf(cam + 0x14u) - ldf(cam + 4u), ez = ldf(cam + 0x18u) - ldf(cam + 8u);
+    const bool own = special || std::hypot(ex, ey, ez) < kEye;
+    center(v, index, man, s.center_camera && !own);
     for (u32 i = 0; i < 7; ++i) v.came[i] = ld32(cam + 4 * kTurns[i]);
-    stick(v, index, s.right_stick, special);
+    stick(v, index, s.right_stick, s.invert_camera != 0, own);
     for (u32 i = 0; i < 7; ++i) v.went[i] = ld32(cam + 4 * kTurns[i]);
     const std::uint64_t frame = frame_count();
     const std::array<float, 3> now{ldf(cam), ldf(cam + 4u), ldf(cam + 8u)};
     v.cut = v.seen + 8 < frame || v.seen > frame || std::hypot(now[0] - v.last[0], now[1] - v.last[1], now[2] - v.last[2]) > 200.0f;
     v.seen = frame, v.last = now;
     // A picture that shows less from top to bottom goes up less, or the enemies ahead would leave it at the top
-    v.height = special ? 0.0f : static_cast<float>(s.camera_height) * (0.1f + 0.9f * static_cast<float>(s.field_of_view) / 60.0f);
-    v.most = v.to = special ? 0.0f : std::clamp(v.height + v.tilt, kTiltLeast, std::max(v.height, kTiltMost));
+    v.height = own ? 0.0f : static_cast<float>(s.camera_height) * (0.1f + 0.9f * static_cast<float>(s.field_of_view) / 60.0f);
+    v.most = v.to = own ? 0.0f : std::clamp(v.height + v.tilt, kTiltLeast, std::max(v.height, kTiltMost));
     v.tries = v.nearer = 0;
     return test(v) ? 1 : settle(v);
 }

@@ -22,7 +22,8 @@ GAME = [
     ('Skip Castles', 'skip_castles', STEPS[1], 'On: a stage is won once its battlefield is. The castle after it is left out and counts as done.', None),
     ('Turn Lock', 'turn_lock', [('On', 1), ('Off', 0)], 'Off: your attacks go where you point the stick, for the whole swing.', None),
     ('Center Camera', 'center_camera', STEPS[1], 'On: L1 turns the camera behind you whatever you do, not only while you stand and guard.', None),
-    ('Right Stick Camera', 'right_stick', [('Off', 'off'), ('Slow', 'slow'), ('Normal', 'normal'), ('Fast', 'fast')], 'The right stick moves the camera around you.', None)]
+    ('Right Stick Camera', 'right_stick', [('Off', 'off'), ('Slow', 'slow'), ('Normal', 'normal'), ('Fast', 'fast')], 'The right stick moves the camera around you.', None),
+    ('Invert Camera', 'invert_camera', [('Off', 0), ('On', 1)], 'On: push the right stick up to look down.', None)]
 PICTURE = [
     ('Picture Shape', 'widescreen', [('16:9', 'on'), ('4:3', 'off')], '16:9 shows more at the sides. Nothing is stretched.', None),
     ('Resolution', 'scale', [('480p, as on PlayStation 2', 1), ('720p', 2), ('1080p', 3), ('4K', 4)], 'Sharpness of the picture.', None),

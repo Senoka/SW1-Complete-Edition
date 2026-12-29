@@ -314,7 +314,7 @@ constexpr std::uint32_t kHudOn = 0x000F3F08u;  // the HUD code's on/off word, on
 
 // ---- The Graphics page (tools/graphics_code.py has the list of the words at kGraphics)
 constexpr std::uint32_t kGraphics = 0x06005800u, kGraphicsMarker = 0x53584758u;
-std::atomic<int> g_view_distance{100}, g_soldier_distance{100}, g_on_screen{128}, g_squad_size{0}, g_skip_castles{0}, g_field_of_view{30}, g_camera_height{0}, g_turn_lock{1}, g_center_camera{0}, g_v_sync{1}, g_buttons{0}, g_right_stick{0}, g_fps_unlock{0};
+std::atomic<int> g_view_distance{100}, g_soldier_distance{100}, g_on_screen{128}, g_squad_size{0}, g_skip_castles{0}, g_field_of_view{30}, g_camera_height{0}, g_turn_lock{1}, g_center_camera{0}, g_v_sync{1}, g_buttons{0}, g_right_stick{0}, g_invert_camera{0}, g_fps_unlock{0};
 
 // Per stage, one float each: where soldiers end, where scenery and fog end, where the fog starts; one screen, then two. Then the words
 // the running battle uses.
@@ -1745,6 +1745,7 @@ void set_graphics_settings(const GraphicsSettings &s) {
     g_center_camera.store(s.center_camera != 0);
     g_v_sync.store(s.v_sync != 0);
     g_buttons.store(std::clamp(s.buttons, 0, 2));
+    g_invert_camera.store(s.invert_camera != 0);
     g_right_stick.store(std::clamp(s.right_stick, 0, 3));
     g_fps_unlock.store(s.fps_unlock != 0);
     lighter::set_detail(s.soldier_detail);
@@ -1757,7 +1758,7 @@ bool effects::xbox_buttons() {
     static const bool test = os::env("PS2_BUTTONS") == "xbox";  // for a run without a window
     return test || g_buttons.load() == 2 || (!g_buttons.load() && g_xbox_pad.load());
 }
-GraphicsSettings graphics_settings() { return {g_view_distance.load(), g_soldier_distance.load(), g_on_screen.load(), g_squad_size.load(), g_skip_castles.load(), g_field_of_view.load(), g_camera_height.load(), g_turn_lock.load(), g_center_camera.load(), g_v_sync.load(), g_buttons.load(), g_right_stick.load(), g_fps_unlock.load(), lighter::detail()}; }
+GraphicsSettings graphics_settings() { return {g_view_distance.load(), g_soldier_distance.load(), g_on_screen.load(), g_squad_size.load(), g_skip_castles.load(), g_field_of_view.load(), g_camera_height.load(), g_turn_lock.load(), g_center_camera.load(), g_v_sync.load(), g_buttons.load(), g_invert_camera.load(), g_right_stick.load(), g_fps_unlock.load(), lighter::detail()}; }
 
 bool widescreen_wanted() {
     const int asked = g_wide_request.load();

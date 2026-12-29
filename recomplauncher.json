@@ -98,6 +98,14 @@
       "defaults": {"right_stick": "off"}
     },
     {
+      "id": "invert_camera",
+      "label": "Invert Camera",
+      "group": "Game",
+      "help": "On: push the right stick up to look down.",
+      "choices": [{"label": "Off", "set": {"invert_camera": "0"}}, {"label": "On", "set": {"invert_camera": "1"}}],
+      "defaults": {"invert_camera": "0"}
+    },
+    {
       "id": "window",
       "label": "Window",
       "group": "Picture",

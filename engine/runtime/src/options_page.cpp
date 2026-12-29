@@ -312,10 +312,10 @@ constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIEL
                                         "PRESET", "SHADOWS", "LIGHTING", "METAL", "SKIN AND HAIR", "SUN HEIGHT", "SOFT SHADE", "SUN SHAFTS", "CLOUD SHADOWS", "GLOW", "DEPTH OF FIELD", "MIST", "WET GROUND", "WEATHER",
                                         "MOTION BLUR", "COLORS", "BRIGHTNESS", "ANTI ALIASING", "SHARPNESS", "VIGNETTE", "FILM GRAIN", "LENS FRINGE",
                                         // our rows of the SETTINGS page
-                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK",
+                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK", "INVERT CAMERA",
                                         // the IMPORT page
                                         "OTHER FILE"};
-constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 4, kLabelFile = kLabelOurs + kOurs;
+constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 5, kLabelFile = kLabelOurs + kOurs;
 static_assert(std::size(kLabels) == kLabelFile + 1);
 constexpr std::string_view kWords[] = {"NORMAL", "LARGE", "HUGE", "MEDIUM", "SMALL", "OFF", "ON", "LOW", "HIGH", "ULTRA", "PETALS", "LEAVES", "DUST", "FIREFLIES", "RAIN", "SNOW",
                                        "VIVID", "WARM", "COLD", "FILM", "PAINTED", "MONO", "FXAA", "TAA", "AUTO", "PS", "XBOX", "SLOW", "FAST"};
@@ -819,17 +819,18 @@ u32 draw_effects(u32 s) {
     return list.end();
 }
 
-// The game's SETTINGS page with four rows more between its last one and DONE: its labels (pictures 9 to 15) and the five difficulties
+// The game's SETTINGS page with five rows more between its last one and DONE: its labels (pictures 9 to 15) and the five difficulties
 // (31 to 35 chosen, 46 to 50 not), drawn as 6C0170 does, only closer together. Its own cursor is s + 520.
 constexpr u32 kSettingsRow = 0x520u;
 constexpr int kLastSetting = 5, kSettingsDone = 6;
 GraphicsSettings g_before;  // as the page was opened: triangle takes the changes back
-int GraphicsSettings::*const kOurSettings[kOurs] = {&GraphicsSettings::skip_castles, &GraphicsSettings::turn_lock, &GraphicsSettings::center_camera, &GraphicsSettings::right_stick};
-constexpr int kOurLast[kOurs] = {1, 1, 1, 3};  // their last choice
+int GraphicsSettings::*const kOurSettings[kOurs] = {&GraphicsSettings::skip_castles, &GraphicsSettings::turn_lock, &GraphicsSettings::center_camera, &GraphicsSettings::right_stick, &GraphicsSettings::invert_camera};
+constexpr int kOurLast[kOurs] = {1, 1, 1, 3, 1};  // their last choice
 constexpr const char *kOurTexts[kOurs][2] = {{"Stages go on inside the castle, as in the original game.", "A stage is won once its battlefield is. No castle after it."},
                                              {"Your attacks go where you point the stick.", "Attacks keep their direction, as in the original game."},
                                              {"L1 centers only while you stand, as in the original.", "L1 turns the camera behind you, whatever you do."},
-                                             {"The right stick does nothing, as in the original game.", "The right stick moves the camera around you."}};
+                                             {"The right stick does nothing, as in the original game.", "The right stick moves the camera around you."},
+                                             {"Push the right stick up to look up.", "Push the right stick up to look down."}};
 void take_back() {
     GraphicsSettings now = graphics_settings();
     for (const auto member : kOurSettings) now.*member = g_before.*member;
@@ -850,14 +851,14 @@ u32 draw_settings(u32 s) {
     const int cursor = static_cast<int>(ld32(s + kSettingsRow)), chosen = ours ? kLastSetting + ours : cursor == kSettingsDone ? kDoneRow : cursor;
     const Fade f = fade_of(s, 478);
     for (int i = 0; i <= kDoneRow; ++i) {
-        const int y = 76 + 25 * i + (i == kDoneRow ? 6 : 0), x = std::min(30, f.start - 44 * i);
+        const int y = 76 + 23 * i + (i == kDoneRow ? 3 : 0), x = std::min(30, f.start - 40 * i);  // 478 at the end: the last row has to come in too
         if (i == kDoneRow) list.bar_colour(3);
         if (f.settled) list.bar(-0xC2, y, i, i == chosen);
         if (i > kLastSetting && i < kDoneRow) {
             const int n = i - kLastSetting - 1;
             const bool on = now.*kOurSettings[n] != 0;
             list.picture(kArt, label_picture(kLabelOurs + n, i == chosen), x, y, f.label);
-            list.line(y + 26, f.all);
+            list.line(y + 25, f.all);
             if (kOurLast[n] > 1) {
                 draw_choices(list, {kOff, kSlow, kNormal, kFast}, now.*kOurSettings[n], y, f.all);
                 continue;
@@ -868,7 +869,7 @@ u32 draw_settings(u32 s) {
         }
         list.picture(archive, 9 + (i == kDoneRow ? kSettingsDone : i), x, y, f.label, i == chosen ? 128 : 56);
         if (i) continue;
-        list.line(y + 26, f.all);
+        list.line(y + 25, f.all);
         static constexpr int kWidths[5] = {0x50, 0x40, 0x58, 0x40, 0x48};
         for (int n = 0, at = 0xF2; n < 5; at += kWidths[n++]) list.picture(archive, (n == static_cast<int>(ld8(0x00501321u)) ? 0x1F : 0x2E) + n, at, y + 2, f.all);
     }

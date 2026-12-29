@@ -61,6 +61,7 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **TURN LOCK:** off lets you turn your attacks for the whole swing.
 - **CENTER CAMERA:** L1 turns the camera behind you at any time.
 - **RIGHT STICK:** moves the camera around you, slow, normal or fast. Off as in the original.
+- **INVERT CAMERA:** push the right stick up to look down instead of up.
 - **IMPORT:** on the title menu, brings in the saves you have from PCSX2 or a real PlayStation 2. See below.
 
 ## Your old saves
