@@ -1667,11 +1667,18 @@ fn shade_at(p: u32, s: Setup, x: i32, y: i32, k: u32, px: f32, py: f32) {
             let near_y = abs(abs(dv) - abs(dy)) <= abs(dy) * 0.05;
             let exact = abs(du) >= abs(dx) * 0.999 && abs(dv) >= abs(dy) * 0.999;
             rt_copy = SCALE > 1u && has(s, F_TME) && direct && s.dec == 0xFFFFFFFFu && near_x && near_y && !exact;
+            // A whole picture copied at half its height, unfiltered: each sample is the picture's own at that place, not one of the texel by its number in
+            // the pixel (rows came out in the order 0, 1, 6, 7). The game's second copy of it, half transparent and a line lower, is for the flicker of a TV.
+            let squeezed = SCALE > 1u && has(s, F_TME) && !has(s, F_BILINEAR) && direct && s.dec == 0xFFFFFFFFu && near_x && abs(dx) >= 512.0 && abs(abs(dv) - 2.0 * abs(dy)) <= abs(dy) * 0.02;
+            if (squeezed && has(s, F_ABE) && s.fbp == 0u && s.tbp == 0x8C0u && (vertex_attr(p, 1u).w > 63.0 && vertex_attr(p, 1u).w < 65.0)) {
+                return;
+            }
+            rt_copy = rt_copy || squeezed;
             // A sprite drawn one texel to one pixel reads at the console pixel's corner, as at native size. A picture shrunk onto
             // the screen does not: snapped, every sample of a pixel read the same spot and the picture came out at the console's
             // resolution in blocks of SCALE x SCALE (Digital Devil Saga's movies, 384 lines squeezed into 160, at 4x). Its
             // samples keep their own places; the clamp below keeps them on the texels the sprite covers.
-            if (point && near_x && abs(du) >= abs(dx) * 0.999) {
+            if (point && !squeezed && near_x && abs(du) >= abs(dx) * 0.999) {
                 ux = f32(x);
             }
             if (point && near_y && abs(dv) >= abs(dy) * 0.999) {
@@ -1687,7 +1694,7 @@ fn shade_at(p: u32, s: Setup, x: i32, y: i32, k: u32, px: f32, py: f32) {
             // line along that edge (button icons cut from a sheet get a dark line under them). Keep the sample within the native
             // pixels the sprite covers: inside it still blends smoothly, at its edges it ends on its own texels as at native size.
             // (An upscaled picture read by its own samples needs no such clamp: they lie inside the native pixels the sprite covers.)
-            if (SCALE > 1u && !upscaled_source) {
+            if (SCALE > 1u && !upscaled_source && !squeezed) {
                 let ax = ceil(min(x0, x0 + dx));
                 let ay = ceil(min(y0, y0 + dy));
                 ux = clamp(ux, ax, max(ax, ceil(max(x0, x0 + dx)) - 1.0));

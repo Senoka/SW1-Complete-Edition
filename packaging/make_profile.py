@@ -31,7 +31,7 @@ GAME = [
     ('Ally Life Bars', 'ally_bars', STEPS[1], 'On: your own soldiers have life bars like the enemy.', None)]
 PICTURE = [
     ('Picture Shape', 'widescreen', [('16:9', 'on'), ('4:3', 'off')], '16:9 shows more at the sides. Nothing is stretched.', None),
-    ('Resolution', 'scale', [('480p, as on PlayStation 2', 1), ('720p', 2), ('1080p', 3), ('4K', 4)], 'Sharpness of the picture.', None),
+    ('Resolution', 'scale', [('Fits your screen', 'auto'), ('480p, as on PlayStation 2', 1), ('720p', 2), ('1080p', 3), ('4K', 4)], 'Sharpness of the picture. Fits your screen: 720p on small screens, 1080p on others.', None),
     ('Texture Filter', 'texture_filter', steps('Original', 'Low (2x)', 'Medium (4x)', 'High (8x)', 'Ultra (16x)'), 'Clear ground in the distance.', None),
     ('Exclusive Full Screen', 'exclusive', STEPS[1], 'On: full screen sets the monitor itself, to the highest rate that suits the game.', None),
     ('V-Sync', 'v_sync', [('On', 'on'), ('Off', 'off')], 'On: no torn pictures. Off: a little quicker.', None),

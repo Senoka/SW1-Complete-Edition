@@ -2361,12 +2361,19 @@ bool open_window(bool fullscreen) {
         ps2::set_graphics_settings(s);
         ps2::effects::set(g_keys.effects);
     }
-    // The inner resolution: PS2_SCALE when it is set, else the 'scale' line of keys.ini (the quick menu writes it), else 1. It is read
+    // The inner resolution: PS2_SCALE when it is set, else the 'scale' line of keys.ini (the menus write it), else one that fits the screen. It is read
     // when the graphics start (run_window, after this), so setting it here is in time.
     g_scale_locked = !ps2::os::env("PS2_SCALE").empty();
     if (!g_scale_locked && g_keys.scale >= 1 && g_keys.scale <= 4) {
         ps2::os::set_env("PS2_SCALE", std::to_string(g_keys.scale));
         std::fprintf(stderr, "[video] resolution %dx from %s (scale = %d)\n", g_keys.scale, g_keys_path.c_str(), g_keys.scale);
+    } else if (!g_scale_locked) {
+        SDL_DisplayMode screen{};
+        int rows = SDL_GetDesktopDisplayMode(0, &screen) == 0 ? screen.h : 0;
+        if (const int pretend = std::atoi(ps2::os::env("PS2_SCREEN_ROWS").c_str()); pretend > 0) rows = pretend;
+        const int scale = rows >= 1000 ? 3 : 2;
+        ps2::os::set_env("PS2_SCALE", std::to_string(scale));
+        std::fprintf(stderr, "[video] resolution %dx, chosen for a screen of %d rows (none is set in keys.ini)\n", scale, rows);
     }
     // The picture pace (ps2/pace.hpp): the 'pace' line of keys.ini, unless PS2_PACE is set. The runtime reads it at boot, after this.
     if (!g_keys.pace.empty() && ps2::os::env("PS2_PACE").empty()) {

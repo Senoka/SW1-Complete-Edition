@@ -288,7 +288,8 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
         if (name == "scale") {
             const std::string v = squash(value);
             if (v == "1" || v == "2" || v == "3" || v == "4") config.scale = v[0] - '0';
-            else bad("scale is 1, 2, 3 or 4, ignored");
+            else if (v == "auto") config.scale = 0;
+            else bad("scale is 1, 2, 3, 4 or auto, ignored");
             continue;
         }
         if (name == "sharp2d") {
@@ -516,9 +517,9 @@ std::string default_file_text() {
         "#   soft          a smooth blend, like an old TV\n"
         "#   soft_edges    soft, and the jagged stairs along edges are smoothed\n"
         "look = " + std::string(look_word(kDefaultLook)) + "\n"
-        "\n# The inner resolution: 1, 2, 3 or 4 times the console's (sharper, and more work for the graphics chip). Used when the game\n"
-        "# starts; the quick menu (F1) writes it here. The environment variable PS2_SCALE, when it is set, wins over this line.\n"
-        "# scale = 1\n"
+        "\n# The inner resolution: 1, 2, 3 or 4 times the console's (sharper, and more work for the graphics chip), or auto: what fits the\n"
+        "# screen. Used when the game starts; the menus write it here. The environment variable PS2_SCALE, when it is set, wins over this line.\n"
+        "# scale = auto\n"
         "\n# Text, icons and menus drawn at the console's own size, when the inner resolution is above 1: soft (plain bilinear, as\n"
         "# before), sharp (the default: each texel keeps its colour, its edges stay smooth) or sharpest. Used when the game starts;\n"
         "# the quick menu (F1) writes it here. PS2_SHARP_2D (0, 1, 2), when it is set, wins over this line.\n"

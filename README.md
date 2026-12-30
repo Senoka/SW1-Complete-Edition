@@ -46,7 +46,7 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **Bigger battles:** up to 224 soldiers on screen, squads of 10 or 20.
 - **TROOP DETAIL:** soldiers far away can be drawn simpler, for slower PCs. Starts at Ultra, the original look. When a crowd is too much for the PC, soldiers far away are drawn simpler
   by themselves until it keeps up again.
-- **Picture:** true 16:9, up to 4K, more view distance, a wider field of view, a higher camera, three HUD sizes.
+- **Picture:** true 16:9, up to 4K (it starts at 720p or 1080p, as your screen is), more view distance, a wider field of view, a higher camera, three HUD sizes.
 - **TROOP DISTANCE:** soldiers appear from farther away, up to where the land ends. To see them farther still, raise **VIEW DISTANCE** too.
 - **FPS UNLOCK:** the game moves in 60 steps a second. On: it draws the pictures between them too, as many as your screen shows (75, 120, 144, 240). Everything
   keeps its speed. A PC that cannot make them all makes fewer, and one with no room for any stays at 60 by itself. A screen of 60

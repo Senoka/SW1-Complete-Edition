@@ -2,6 +2,17 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3.2](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.2), 2026-12-30
+
+### Fixed
+
+- **Menus and the character selection are sharp.** Above 480p their fine rows were in the wrong places: stripes over faces, letters and the 3D figure. Thanks for the report on GitHub (issue 3).
+
+### Changed
+
+- **A new player starts at a RESOLUTION that fits the screen:** 720p on small screens, 1080p on others (before: 480p, as on the PlayStation 2). One you chose yourself stays. 4K is still a choice in GRAPHICS.
+- RecompLauncher has *Fits your screen* for it. A game added before keeps the resolution it had there.
+
 ## [1.3.1](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.1), 2026-12-30
 
 ### Changed

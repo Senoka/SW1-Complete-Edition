@@ -175,14 +175,15 @@
       "id": "scale",
       "label": "Resolution",
       "group": "Picture",
-      "help": "Sharpness of the picture.",
+      "help": "Sharpness of the picture. Fits your screen: 720p on small screens, 1080p on others.",
       "choices": [
+        {"label": "Fits your screen", "set": {"scale": "auto"}},
         {"label": "480p, as on PlayStation 2", "set": {"scale": "1"}},
         {"label": "720p", "set": {"scale": "2"}},
         {"label": "1080p", "set": {"scale": "3"}},
         {"label": "4K", "set": {"scale": "4"}}
       ],
-      "defaults": {"scale": "1"}
+      "defaults": {"scale": "auto"}
     },
     {
       "id": "texture_filter",
