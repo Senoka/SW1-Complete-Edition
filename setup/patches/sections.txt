@@ -13,6 +13,9 @@ Display\Camera
 Battle\People behind walls
 Battle\Turn lock
 Battle\Horse call
+Battle\Mass battles
+Sound\Sound distance
+Display\Ally bars
 Battle\224 people in a battle
 Battle\Characters on screen
 Battle\Squad size

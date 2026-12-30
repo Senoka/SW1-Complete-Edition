@@ -2,6 +2,35 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3), 2026-12-30
+
+### New
+
+Everything here starts on the original. The new rows are in the game's own OPTIONS and in RecompLauncher.
+
+In SETTINGS:
+
+- **MASS BATTLES:** any number of squads may join the same fight. The original stops at 8 in one place. The difference shows at the busiest spots of a battle.
+- **HORSE CALL** can also be up on the D-pad (PAD). That direction no longer walks then.
+- **SOUNDS AT ONCE:** in the original, about half of all sounds in a big fight cut off another one that is still playing. Now they can play to their end.
+- **SOUND DISTANCE:** you hear a battle from two, three or four times as far away, from the next battle on.
+- **ALLY BARS:** your own soldiers have life bars like the enemy's.
+
+In GRAPHICS:
+
+- **TEXTURE FILTER:** clearer, calmer ground in the distance.
+- **SHADOW REACH:** shadows are drawn farther away. Needs SHADOWS on the effects page.
+- **RENDERER:** DirectX or Vulkan, from the next start. If the game runs badly or does not start, try the other one (`renderer = vulkan` in `recompdata\saves\keys.ini`).
+- **EXCLUSIVE:** full screen sets the monitor itself, to the highest rate that suits the game.
+- **FPS UNLOCK** can be limited: LOW is 120, MEDIUM is 180, HIGH is as many as your screen shows.
+
+### Known
+
+- EXCLUSIVE has not been tried on a real monitor yet. If the picture stays away, press F11, or write `exclusive = off` into `keys.ini`.
+- Not tested: AMD and Intel graphics cards, HORSE CALL with a real controller, the bow on horseback, really old PCs, more than 124 people in view, FPS UNLOCK on a real screen above 60 Hz.
+
+Quick saves (F5) of older versions do not load in this one.
+
 ## [1.2.9](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.2.9), 2026-12-30
 
 ### New

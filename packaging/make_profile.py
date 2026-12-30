@@ -24,17 +24,25 @@ GAME = [
     ('Center Camera', 'center_camera', STEPS[1], 'On: L1 turns the camera behind you whatever you do, not only while you stand and guard.', None),
     ('Right Stick Camera', 'right_stick', [('Off', 'off'), ('Slow', 'slow'), ('Normal', 'normal'), ('Fast', 'fast')], 'The right stick moves the camera around you.', None),
     ('Invert Camera', 'invert_camera', [('Off', 0), ('On', 1)], 'On: push the right stick up to look down.', None),
-    ('Horse Call', 'horse_call', [('Off', 0), ('On', 1)], 'On: L3 calls your horse. Hold it to get on.', None)]
+    ('Horse Call', 'horse_call', [('Off', 0), ('L3', 1), ('D-Pad Up', 2)], 'Calls your horse. Hold the button to get on. With D-Pad Up, that direction no longer walks.', None),
+    ('Mass Battles', 'mass_battles', STEPS[1], 'On: any number of squads may join the same fight. The original stops at 8 in one place.', None),
+    ('Sounds at Once', 'sounds_at_once', steps('Original', 'More', 'Many more', 'Most'), 'More keeps big fights from cutting each other\'s sounds off.', None),
+    ('Sound Distance', 'sound_distance', [('Original', 1), ('2x', 2), ('3x', 3), ('4x', 4)], 'From how far away you hear a battle, from the next battle on.', None),
+    ('Ally Life Bars', 'ally_bars', STEPS[1], 'On: your own soldiers have life bars like the enemy.', None)]
 PICTURE = [
     ('Picture Shape', 'widescreen', [('16:9', 'on'), ('4:3', 'off')], '16:9 shows more at the sides. Nothing is stretched.', None),
     ('Resolution', 'scale', [('480p, as on PlayStation 2', 1), ('720p', 2), ('1080p', 3), ('4K', 4)], 'Sharpness of the picture.', None),
+    ('Texture Filter', 'texture_filter', steps('Original', 'Low (2x)', 'Medium (4x)', 'High (8x)', 'Ultra (16x)'), 'Clear ground in the distance.', None),
+    ('Exclusive Full Screen', 'exclusive', STEPS[1], 'On: full screen sets the monitor itself, to the highest rate that suits the game.', None),
     ('V-Sync', 'v_sync', [('On', 'on'), ('Off', 'off')], 'On: no torn pictures. Off: a little quicker.', None),
-    ('FPS Unlock', 'fps_unlock', STEPS[1], 'On: more pictures than the game\'s own 60 a second, as many as your screen shows. The game keeps its speed.', None),
+    ('FPS Unlock', 'fps_unlock', [('Off', 0), ('120', 120), ('180', 180), ('As many as your screen shows', 1)], 'More pictures than the game\'s own 60 a second. The game keeps its speed.', None),
+    ('Renderer', 'renderer', [('DirectX', 0), ('Vulkan', 1)], 'If the game runs badly or does not start, try the other one.', None),
     ('Buttons', 'buttons', [('The controller you use', 'auto'), ('PlayStation', 'playstation'), ('Xbox', 'xbox')], 'Which controller\'s buttons the game shows.', None),
     ('Field of View', 'field_of_view', [('Original', 30)] + [('%d degrees' % n, v) for n, v in ((61, 34), (67, 38), (74, 44), (81, 48), (88, 54), (95, 60))], 'How wide you see in battle, from side to side in 16:9. The original is 54 degrees.', None),
     ('Camera Height', 'camera_height', [('Original', 0), ('A little higher', 9), ('Higher', 18), ('High', 30), ('Highest', 45)], 'How high the camera is in battle.', None),
     ('View Distance', 'view_distance', percent, 'How far you see.', None),
     ('Troop Distance', 'soldier_distance', percent, 'How far away soldiers appear, but never past where the land ends: raise View Distance too.', None),
+    ('Shadow Reach', 'shadow_distance', steps('Normal', 'Large', 'Huge'), 'How far away shadows are drawn, when they are on.', None),
     ('HUD Size', 'hud_size', [('Large', 100), ('Medium', 75), ('Small', 50)], 'Size of the gauges and the map, in 16:9.', None)]
 EFFECTS = [  # last field: Off, Low, Medium, High, Ultra (runtime/include/ps2/effects.hpp, kPreset); none for a matter of taste
     ('Shadows', 'shadows', STEPS[4], 'Real shadows of people, trees and walls.', (0, 1, 2, 3, 4)),

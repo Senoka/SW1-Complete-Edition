@@ -109,9 +109,51 @@
       "id": "horse_call",
       "label": "Horse Call",
       "group": "Game",
-      "help": "On: L3 calls your horse. Hold it to get on.",
-      "choices": [{"label": "Off", "set": {"horse_call": "0"}}, {"label": "On", "set": {"horse_call": "1"}}],
+      "help": "Calls your horse. Hold the button to get on. With D-Pad Up, that direction no longer walks.",
+      "choices": [{"label": "Off", "set": {"horse_call": "0"}}, {"label": "L3", "set": {"horse_call": "1"}}, {"label": "D-Pad Up", "set": {"horse_call": "2"}}],
       "defaults": {"horse_call": "0"}
+    },
+    {
+      "id": "mass_battles",
+      "label": "Mass Battles",
+      "group": "Game",
+      "help": "On: any number of squads may join the same fight. The original stops at 8 in one place.",
+      "choices": [{"label": "Off", "set": {"mass_battles": "0"}}, {"label": "On", "set": {"mass_battles": "1"}}],
+      "defaults": {"mass_battles": "0"}
+    },
+    {
+      "id": "sounds_at_once",
+      "label": "Sounds at Once",
+      "group": "Game",
+      "help": "More keeps big fights from cutting each other's sounds off.",
+      "choices": [
+        {"label": "Original", "set": {"sounds_at_once": "0"}},
+        {"label": "More", "set": {"sounds_at_once": "1"}},
+        {"label": "Many more", "set": {"sounds_at_once": "2"}},
+        {"label": "Most", "set": {"sounds_at_once": "3"}}
+      ],
+      "defaults": {"sounds_at_once": "0"}
+    },
+    {
+      "id": "sound_distance",
+      "label": "Sound Distance",
+      "group": "Game",
+      "help": "From how far away you hear a battle, from the next battle on.",
+      "choices": [
+        {"label": "Original", "set": {"sound_distance": "1"}},
+        {"label": "2x", "set": {"sound_distance": "2"}},
+        {"label": "3x", "set": {"sound_distance": "3"}},
+        {"label": "4x", "set": {"sound_distance": "4"}}
+      ],
+      "defaults": {"sound_distance": "1"}
+    },
+    {
+      "id": "ally_bars",
+      "label": "Ally Life Bars",
+      "group": "Game",
+      "help": "On: your own soldiers have life bars like the enemy.",
+      "choices": [{"label": "Off", "set": {"ally_bars": "0"}}, {"label": "On", "set": {"ally_bars": "1"}}],
+      "defaults": {"ally_bars": "0"}
     },
     {
       "id": "window",
@@ -143,6 +185,28 @@
       "defaults": {"scale": "1"}
     },
     {
+      "id": "texture_filter",
+      "label": "Texture Filter",
+      "group": "Picture",
+      "help": "Clear ground in the distance.",
+      "choices": [
+        {"label": "Original", "set": {"texture_filter": "0"}},
+        {"label": "Low (2x)", "set": {"texture_filter": "1"}},
+        {"label": "Medium (4x)", "set": {"texture_filter": "2"}},
+        {"label": "High (8x)", "set": {"texture_filter": "3"}},
+        {"label": "Ultra (16x)", "set": {"texture_filter": "4"}}
+      ],
+      "defaults": {"texture_filter": "0"}
+    },
+    {
+      "id": "exclusive",
+      "label": "Exclusive Full Screen",
+      "group": "Picture",
+      "help": "On: full screen sets the monitor itself, to the highest rate that suits the game.",
+      "choices": [{"label": "Off", "set": {"exclusive": "0"}}, {"label": "On", "set": {"exclusive": "1"}}],
+      "defaults": {"exclusive": "0"}
+    },
+    {
       "id": "v_sync",
       "label": "V-Sync",
       "group": "Picture",
@@ -154,9 +218,22 @@
       "id": "fps_unlock",
       "label": "FPS Unlock",
       "group": "Picture",
-      "help": "On: more pictures than the game's own 60 a second, as many as your screen shows. The game keeps its speed.",
-      "choices": [{"label": "Off", "set": {"fps_unlock": "0"}}, {"label": "On", "set": {"fps_unlock": "1"}}],
+      "help": "More pictures than the game's own 60 a second. The game keeps its speed.",
+      "choices": [
+        {"label": "Off", "set": {"fps_unlock": "0"}},
+        {"label": "120", "set": {"fps_unlock": "120"}},
+        {"label": "180", "set": {"fps_unlock": "180"}},
+        {"label": "As many as your screen shows", "set": {"fps_unlock": "1"}}
+      ],
       "defaults": {"fps_unlock": "0"}
+    },
+    {
+      "id": "renderer",
+      "label": "Renderer",
+      "group": "Picture",
+      "help": "If the game runs badly or does not start, try the other one.",
+      "choices": [{"label": "DirectX", "set": {"renderer": "0"}}, {"label": "Vulkan", "set": {"renderer": "1"}}],
+      "defaults": {"renderer": "0"}
     },
     {
       "id": "buttons",
@@ -229,6 +306,18 @@
         {"label": "400%", "set": {"soldier_distance": "400"}}
       ],
       "defaults": {"soldier_distance": "100"}
+    },
+    {
+      "id": "shadow_distance",
+      "label": "Shadow Reach",
+      "group": "Picture",
+      "help": "How far away shadows are drawn, when they are on.",
+      "choices": [
+        {"label": "Normal", "set": {"shadow_distance": "0"}},
+        {"label": "Large", "set": {"shadow_distance": "1"}},
+        {"label": "Huge", "set": {"shadow_distance": "2"}}
+      ],
+      "defaults": {"shadow_distance": "0"}
     },
     {
       "id": "hud_size",

@@ -3,8 +3,8 @@
 The program writes the settings (runtime/src/system.cpp, apply_graphics) and this code reads them. All words are at SETTINGS:
   +00 marker   +08 members of a big squad (10, 20)   +0C big squads in this battle: 0 the game's own, 1 big
   +10 view distance in force, percent   +14 soldier distance in force   +18 squads of this battle are made   +1C the battle was seen
-  +20 the fog must be worked out again   +30 castles are skipped
-  +34 the player's attacks follow the stick   +38 an attack has a camera of its own   +40, +50 the test for walls (runtime/camera.cpp)
+  +20 the fog must be worked out again   +28 squads may crowd together   +2C, +3C sounds reach so much farther, and are loud so much farther   +30 castles are skipped
+  +34 the player's attacks follow the stick   +38 an attack has a camera of its own   +40, +50 the test for walls (runtime/camera.cpp)   +60 life bars for the own side's soldiers
 """
 CODE, SETTINGS, MARKER = 0x06005000, 0x06005800, 0x53584758
 AT, V0, V1, A0, A2, A3, T4, K0, SP, RA = 1, 2, 3, 4, 6, 7, 12, 26, 29, 31
@@ -341,6 +341,34 @@ def whistle_section():
     horse = [addiu(V1, 0, 0xAA), SYSCALL, NOP, (beqz, V0, 'step'), NOP, JR_RA, NOP, 'step', j(0x00169EB0), NOP]
     return (place(WHISTLE, assemble(WHISTLE, player)) + place(WHISTLE + 0x40, assemble(WHISTLE + 0x40, horse)) +
             [word(0x0014CE94, jal(WHISTLE)), word(0x00169E04, jal(WHISTLE + 0x40))])
+
+
+def mass_section():
+    """MASS BATTLES. 192200 says whether a squad (s4) may go on into a field of the map (s1): not when 7 of its side or 7 in all are there (3 inside a
+    castle), nor over 27 people of its side or 36 in all; then whether a place to stand is left (192378). With SETTINGS + 28 only that last question."""
+    at = WHISTLE + 0x80
+    code = [lui(V1, HI), lw(V1, LO + 0x28, V1), (beqz, V1, 'game'), NOP, j(0x00192378), NOP, 'game', lui(AT, 0x52), j(0x00192290), lw(V1, 0x1440, AT)]
+    return place(at, assemble(at, code)) + [word(0x00192288, j(at)), word(0x0019228C, NOP)]
+
+
+def sound_section():
+    """SOUND DISTANCE. 249BC0 notes for a source of sound how near it is at its loudest (f12, 300), how far it is heard (f13, 2400), and where it ends (f15,
+    3000). It is asked once for each source, when a battle begins, and for each single sound. SETTINGS + 2C and + 3C: times so much, as floats."""
+    at = WHISTLE + 0xC0
+    lwc1 = lambda ft, off, rs: i_type(49, rs, ft, off)
+    mul = lambda fd, fs, ft: 0x46000002 | ft << 16 | fs << 11 | fd << 6
+    swc1 = lambda ft, off, rs: i_type(57, rs, ft, off)
+    code = [lui(V1, HI), lw(V0, LO + 0x2C, V1), (beqz, V0, 'game'), NOP, lwc1(0, LO + 0x2C, V1), lwc1(1, LO + 0x3C, V1), mul(13, 13, 0), mul(15, 15, 0), mul(12, 12, 1),
+            'game', swc1(12, 0x20, A0), swc1(13, 0x24, A0), swc1(14, 0x40, A0), JR_RA, swc1(15, 0x44, A0)]
+    return place(at, assemble(at, code)) + [word(0x00249BC0, j(at)), word(0x00249BC4, NOP)]
+
+
+def bars_section():
+    """ALLY BARS. 2367E0 draws names and life bars over people one by one; at 236904 it leaves out those of the player's side who are common soldiers (s2,
+    what they are: 100 to 15F). Not with SETTINGS + 60. (The bar's own colour for each side is the game's.)"""
+    at, S2 = WHISTLE + 0x100, 18
+    code = [lui(V1, HI), lw(V1, LO + 0x60, V1), (bne, V1, 0, 'bar'), NOP, slti(V1, S2, 0x100), (bne, V1, 0, 'bar'), NOP, j(0x0023690C), NOP, 'bar', j(0x00236918), NOP]
+    return place(at, assemble(at, code)) + [word(0x00236904, j(at)), word(0x00236908, NOP)]
 
 
 # The routines behind the wrappers whose place was guessed from the middle of what they had drawn; each wrapper names its mode twice, 16 bytes apart.

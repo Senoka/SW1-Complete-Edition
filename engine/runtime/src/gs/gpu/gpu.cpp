@@ -5666,7 +5666,7 @@ bool init(Mode m) {
     }
     if (order.empty()) {
 #ifdef _WIN32
-        if (hw::enabled()) {  // PS2_GPU_HW=1: on the one Windows laptop tried the card path ran faster on Vulkan while the painter is faster on Direct3D 12; PS2_GPU_BACKEND still wins.
+        if (hw::enabled() || os::env("PS2_RENDERER") == "vulkan") {  // RENDERER in GRAPHICS, or PS2_GPU_HW=1: on the one Windows laptop tried the card path ran faster on Vulkan while the painter is faster on Direct3D 12; PS2_GPU_BACKEND still wins.
             order.push_back({WGPUInstanceBackend_Vulkan, "Vulkan"});
             order.push_back({WGPUInstanceBackend_DX12, "Direct3D 12"});
         } else

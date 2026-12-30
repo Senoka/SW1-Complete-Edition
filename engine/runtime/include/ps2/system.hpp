@@ -211,9 +211,17 @@ struct GraphicsSettings {
     int v_sync = 1;              // 0: pictures do not wait for the screen
     int buttons = 0;             // which controller's the game shows: 0 the one in use, 1 PlayStation, 2 Xbox (buttons.cpp)
     int invert_camera = 0;       // up on the right stick looks down (camera.cpp)
-    int horse_call = 0;          // L3 calls the player's horse (whistle.cpp)
+    int horse_call = 0;          // calls the player's horse (whistle.cpp): 1 L3, 2 up on the D-pad
+    int sounds_at_once = 0;      // 0 the game's own, 1 to 3: 30, 90, 210 spare voices (iop/spu2.cpp)
+    int sound_distance = 1;      // 1 the game's own to 4 times as far
+    int ally_bars = 0;           // 1: soldiers of the player's own side have life bars too
+    int texture_filter = 0;      // 0 the game's own, 1 to 4: up to 2, 4, 8, 16 readings for a dot on slanted ground (card.wgsl)
+    int exclusive = 0;           // 1: full screen sets the monitor itself (window.cpp)
+    int mass_battles = 0;        // 1: any number of squads may gather in one place
+    int renderer = 0;            // from the next start: 0 Direct3D 12, 1 Vulkan
+    int shadow_distance = 0;     // how far SHADOWS reach: 0, 1, 2
     int right_stick = 0;         // the right stick moves the camera: 0 not at all (the game's own), 1 slowly, 2, 3 fast (camera.cpp)
-    int fps_unlock = 0;          // more pictures than the game's 60 a second, as many as the screen shows (between.hpp)
+    int fps_unlock = 0;          // more pictures than the game's 60 a second, 1 as many as the screen shows, 120 or 180 at most so many (between.hpp)
     int soldier_detail = 0;      // 0: everybody in full; to 3: simpler far away (lighter.hpp)
 };
 bool has_graphics_settings();

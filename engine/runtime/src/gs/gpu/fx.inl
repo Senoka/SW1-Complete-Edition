@@ -632,7 +632,11 @@ bool fx_fill(FxJob &f, const std::uint32_t *words) {
     // Shadow maps: each covers the view up to its reach, the first the finest.
     static constexpr struct { std::uint32_t size, count; double reach[3]; double soft; int taps; } kSteps[5] = {
         {0, 0, {}, 0, 0}, {1024, 2, {750, 2800, 0}, 3.0, 4}, {2048, 2, {900, 4200, 0}, 5.0, 8}, {2048, 3, {700, 2000, 6000}, 6.0, 12}, {2720, 3, {700, 2200, 8000}, 6.0, 20}};
-    const auto &shape = kSteps[shadows];
+    auto shape = kSteps[shadows];
+    if (const int far = graphics_settings().shadow_distance; far && shape.count) {  // SHADOW DISTANCE: the outer maps reach farther, on larger maps
+        for (std::uint32_t c = 1; c < static_cast<std::uint32_t>(shape.count); ++c) shape.reach[c] *= c + 1 == static_cast<std::uint32_t>(shape.count) ? (far == 1 ? 1.6 : 2.4) : (far == 1 ? 1.25 : 1.5);
+        shape.size = std::min(shape.size * 3 / 2, 2720u);
+    }
     f.shadow_size = shape.size;
     const double tan_x = 320.0 * length / px, tan_y = 112.0 * length / py, t2 = tan_x * tan_x + tan_y * tan_y;
     const FxVec right = unit(cross({0, 0, 1}, way)), up = cross(way, right);

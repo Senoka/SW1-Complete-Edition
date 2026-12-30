@@ -1144,9 +1144,34 @@ void cycle_look(int step = 1) {
 
 // --- the quick menu ---
 
+// EXCLUSIVE: full screen sets the monitor for the game, to the desktop's size and the highest rate that is a multiple of 60. When the monitor has none
+// or refuses, the picture covers the desktop as ever.
+Uint32 full_screen_flag() {
+    if (!ps2::graphics_settings().exclusive) return SDL_WINDOW_FULLSCREEN_DESKTOP;
+    const int screen = std::max(0, SDL_GetWindowDisplayIndex(g_window));
+    SDL_DisplayMode desktop{}, best{};
+    if (SDL_GetDesktopDisplayMode(screen, &desktop) != 0) return SDL_WINDOW_FULLSCREEN_DESKTOP;
+    for (int i = 0, n = SDL_GetNumDisplayModes(screen); i < n; ++i) {
+        SDL_DisplayMode m{};
+        if (SDL_GetDisplayMode(screen, i, &m) != 0 || m.w != desktop.w || m.h != desktop.h) continue;
+        const int off = m.refresh_rate % 60;  // (59 and 119 are 59.94 and 119.88)
+        if ((off == 0 || off == 59) && m.refresh_rate > best.refresh_rate) best = m;
+    }
+    if (!best.refresh_rate || SDL_SetWindowDisplayMode(g_window, &best) != 0) return SDL_WINDOW_FULLSCREEN_DESKTOP;
+    std::fprintf(stderr, "[window] exclusive full screen: %d x %d at %d\n", best.w, best.h, best.refresh_rate);
+    return SDL_WINDOW_FULLSCREEN;
+}
+void set_full_screen(bool on) {
+    if (!on) return void(SDL_SetWindowFullscreen(g_window, 0));
+    if (SDL_SetWindowFullscreen(g_window, full_screen_flag()) != 0) {
+        std::fprintf(stderr, "[window] the monitor cannot be set for the game: %s\n", SDL_GetError());
+        SDL_SetWindowFullscreen(g_window, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    }
+}
+
 void toggle_fullscreen() {
     const bool full = SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN;
-    SDL_SetWindowFullscreen(g_window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+    set_full_screen(!full);
 }
 
 void window_pixels(int &w, int &h) {
@@ -1882,6 +1907,14 @@ void save_game_menu_settings() {
     save("fps_unlock", had.fps_unlock, now.fps_unlock, g_keys.fps_unlock);
     save("buttons", had.buttons, now.buttons, g_keys.buttons);
     save("invert_camera", had.invert_camera, now.invert_camera, g_keys.invert_camera);
+    save("sounds_at_once", had.sounds_at_once, now.sounds_at_once, g_keys.sounds_at_once);
+    save("sound_distance", had.sound_distance, now.sound_distance, g_keys.sound_distance);
+    save("ally_bars", had.ally_bars, now.ally_bars, g_keys.ally_bars);
+    save("texture_filter", had.texture_filter, now.texture_filter, g_keys.texture_filter);
+    save("exclusive", had.exclusive, now.exclusive, g_keys.exclusive);
+    save("mass_battles", had.mass_battles, now.mass_battles, g_keys.mass_battles);
+    save("renderer", had.renderer, now.renderer, g_keys.renderer);
+    save("shadow_distance", had.shadow_distance, now.shadow_distance, g_keys.shadow_distance);
     save("horse_call", had.horse_call, now.horse_call, g_keys.horse_call);
     save("right_stick", had.right_stick, now.right_stick, g_keys.right_stick);
     save("soldier_detail", had.soldier_detail, now.soldier_detail, g_keys.soldier_detail);
@@ -2298,10 +2331,23 @@ bool open_window(bool fullscreen) {
         if (g_keys.turn_lock == 0) s.turn_lock = 0;
         if (g_keys.center_camera > 0) s.center_camera = 1;
         if (g_keys.v_sync == 0) s.v_sync = 0;
-        if (g_keys.fps_unlock > 0) s.fps_unlock = 1;
+        if (g_keys.fps_unlock > 0) s.fps_unlock = g_keys.fps_unlock;
         if (g_keys.buttons > 0) s.buttons = g_keys.buttons;
         if (g_keys.invert_camera > 0) s.invert_camera = 1;
-        if (g_keys.horse_call > 0) s.horse_call = 1;
+        if (g_keys.horse_call > 0) s.horse_call = g_keys.horse_call;
+        if (g_keys.mass_battles > 0) s.mass_battles = 1;
+        if (g_keys.texture_filter > 0) s.texture_filter = g_keys.texture_filter;
+        if (g_keys.exclusive > 0) s.exclusive = 1;
+        if (g_keys.ally_bars > 0) s.ally_bars = 1;
+        if (g_keys.sounds_at_once > 0) s.sounds_at_once = g_keys.sounds_at_once;
+        if (g_keys.sound_distance > 1) s.sound_distance = g_keys.sound_distance;
+        if (g_keys.shadow_distance > 0) s.shadow_distance = g_keys.shadow_distance;
+        if (g_keys.renderer > 0) {
+            s.renderer = 1;
+#ifdef _WIN32
+            _putenv_s("PS2_RENDERER", "vulkan");
+#endif
+        }
         if (g_keys.right_stick > 0) s.right_stick = g_keys.right_stick;
         if (g_keys.card_drawing == 0) {
             std::fprintf(stderr, "[card] off: keys.ini\n");
@@ -2356,6 +2402,7 @@ bool open_window(bool fullscreen) {
         std::fprintf(stderr, "SDL: %s\n", SDL_GetError());
         return false;
     }
+    if (fullscreen && ps2::graphics_settings().exclusive) set_full_screen(true);  // (exclusive from the start)
     if (!back) {
         SDL_ShowWindow(g_window);
         SDL_RaiseWindow(g_window);

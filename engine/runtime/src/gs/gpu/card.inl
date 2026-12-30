@@ -787,6 +787,7 @@ bool card_batch(std::uint32_t prims) {
     job.x = static_cast<std::uint32_t>(b.minx) * g_scale, job.y = static_cast<std::uint32_t>(b.miny) * g_scale;
     job.w = static_cast<std::uint32_t>(b.maxx - b.minx + 1) * g_scale, job.h = static_cast<std::uint32_t>(b.maxy - b.miny + 1) * g_scale;
     job.param = push_params({0, static_cast<std::uint32_t>(b.prims.begin), setup_offset, 0, 0, 0, 0, 0, 0, mip_offset, b.zwrite ? 1u : 0u, 0, job.x, job.y, job.w, job.h});
+    g_param_records[job.param][22] = ps2::graphics_settings().texture_filter ? 1u << ps2::graphics_settings().texture_filter : 0u;  // TEXTURE FILTER: the most readings for a dot
     g_param_records[job.param][28] = job.width, g_param_records[job.param][29] = job.height;
     if (g_fx_row && b.zbp == g_fx_zbp && b.fbw == g_fx_fbw) {
         g_param_records[job.param][20] = g_fx_people ? 2u : 1u, g_param_records[job.param][21] = g_fx_row;

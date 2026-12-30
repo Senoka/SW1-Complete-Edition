@@ -21,6 +21,7 @@ void write(std::uint32_t a, std::uint32_t v, unsigned size);
 void dma(int core, std::uint32_t madr, std::uint32_t words, bool to_spu, int channel);
 void dma_stop(int core);
 void dump_audio(const char *path);
+void set_spare_voices(int count);  // SOUNDS AT ONCE
 void dump_voices();
 // The sound lines of the F9 problem report: voices started, sound data loaded, the stream, volumes, loudness, and a
 // one-line reading. Safe to call from any thread; it only reads counters the emulation thread keeps (not part of a save state).

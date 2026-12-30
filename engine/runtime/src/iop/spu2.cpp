@@ -401,6 +401,79 @@ void run_noise(Core &k, std::int16_t *out) {
     k.regs[(kNoiseTimer + 2) >> 1] = static_cast<std::uint16_t>(static_cast<std::uint32_t>(timer) >> 16);
 }
 
+// SOUNDS AT ONCE: a sound whose voice the driver takes away plays on in a spare one, as it was at that moment. Only short ones that do not repeat, and
+// only while a battle's worth of voices is in use: in the menus a sound that is stopped is meant to be. Not part of a save state.
+struct Spare {
+    std::vector<std::int16_t> sound;  // what is left of it
+    std::uint32_t position = 0, step = 0, bit = 0;
+    std::int32_t level = 0, l = 0, r = 0;
+    int core = 0;
+    bool on = false;
+};
+constexpr int kSpares = 210, kMany = 8;
+Spare g_spares[kSpares];
+int g_spares_allowed = 0;
+std::uint64_t g_spares_used = 0;
+
+// One more block of a sound, without anything the chip would note
+unsigned next_block(std::uint32_t at, std::int16_t &s1, std::int16_t &s2, std::int16_t *out) {
+    static const int kFilter[5][2] = {{0, 0}, {60, 0}, {115, -52}, {98, -55}, {122, -60}};
+    const std::uint16_t header = g_ram[at & kRamMask];
+    const int shift = header & 0xF, filter = std::min((header >> 4) & 0xF, 4);
+    std::int32_t a = s1, b = s2;
+    for (int i = 0; i < 28; ++i) {
+        const std::uint16_t word = g_ram[(at + 1 + i / 4) & kRamMask];
+        std::int32_t sample = static_cast<std::int16_t>(((word >> (i % 4 * 4)) & 0xF) << 12) >> shift;
+        sample = std::clamp(sample + ((a * kFilter[filter][0] + b * kFilter[filter][1] + 32) >> 6), -32768, 32767);
+        b = a, a = sample;
+        out[i] = static_cast<std::int16_t>(sample);
+    }
+    s1 = static_cast<std::int16_t>(a), s2 = static_cast<std::int16_t>(b);
+    return header >> 8;
+}
+
+bool play_on(const Voice &v, int core, unsigned voice) {
+    if (!g_spares_allowed || v.key_on || v.phase == kOff || v.phase == kRelease || v.env.level < 0x400 || ((v.voll | v.volr) & 0x8000u) || !v.pitch) return false;
+    int busy = 0;
+    for (const Core &k : g_cores)
+        for (const Voice &o : k.voices) busy += o.phase != kOff;
+    if (busy < kMany) return false;
+    Spare *const end = g_spares + g_spares_allowed, *const to = std::find_if(g_spares, end, [](const Spare &s) { return !s.on; });
+    if (to == end) return false;
+    const std::uint32_t step = std::min<std::uint32_t>(v.pitch, 0x3FFFu);
+    const std::size_t most = static_cast<std::size_t>(72000.0 * step / 4096.0);  // a second and a half
+    std::vector<std::int16_t> &sound = to->sound;
+    sound.assign(v.buffer, v.buffer + 28);
+    unsigned flags = g_ram[v.block[0] & kRamMask] >> 8;
+    if (!(flags & 1u)) sound.insert(sound.end(), v.buffer + 28, v.buffer + 56), flags = g_ram[v.block[1] & kRamMask] >> 8;
+    std::int16_t s1 = static_cast<std::int16_t>(v.s1), s2 = static_cast<std::int16_t>(v.s2);
+    for (std::uint32_t at = v.next; !(flags & 1u); at += 8) {
+        std::int16_t block[28];
+        if (sound.size() > most) return false;
+        flags = next_block(at, s1, s2, block);
+        sound.insert(sound.end(), block, block + 28);
+    }
+    if ((flags & 2u) || (sound.size() - std::min<std::size_t>(v.position >> 12, sound.size())) * 4096 / step < 480) return false;  // it repeats, or it is over anyway
+    to->position = v.position, to->step = step, to->bit = 1u << voice, to->level = v.env.level;
+    to->l = static_cast<std::int16_t>(v.voll << 1), to->r = static_cast<std::int16_t>(v.volr << 1), to->core = core, to->on = true;
+    ++g_spares_used;
+    return true;
+}
+
+void render_spare(Spare &s, const Routing &route, std::int32_t (*dry)[2], std::int32_t (*wet)[2]) {
+    for (unsigned n = 0; n < kBatch; ++n) {
+        const std::size_t at = s.position >> 12;
+        if (at >= s.sound.size()) return void(s.on = false);
+        const std::int32_t frac = static_cast<std::int32_t>(s.position & 0xFFFu), next = at + 1 < s.sound.size() ? s.sound[at + 1] : 0;
+        const std::int32_t out = ((s.sound[at] * (0x1000 - frac) + next * frac) >> 12) * s.level >> 15, l = out * s.l >> 15, r = out * s.r >> 15;
+        if (route.dry[0] & s.bit) dry[n][0] += l;
+        if (route.dry[1] & s.bit) dry[n][1] += r;
+        if (route.wet[0] & s.bit) wet[n][0] += l;
+        if (route.wet[1] & s.bit) wet[n][1] += r;
+        s.position += s.step;
+    }
+}
+
 // One voice's 32 samples. The loop below is the chip's sample by sample order (interpolate, move on, cross into the next block, envelope,
 // volumes). With both volumes fixed (no sweep), what the loop makes is kept per sample and the volumes and the four sends are applied
 // afterwards in loops of their own, which the compiler turns into vector code: the same products and sums in the same per-sample order
@@ -741,6 +814,12 @@ void tick() {
             render_voice(v, static_cast<unsigned>(i), route, sum[c], wet[c], i == 1 ? rings[c][2] : i == 3 ? rings[c][3] : nullptr,
                          (non >> i) & 1u ? noise : nullptr);
         }
+        if (g_spares_allowed) {
+            for (Spare &s : g_spares)
+                if (s.on && s.core == c) render_spare(s, route, sum[c], wet[c]);
+            for (auto &both : sum[c])  // more sounds than the chip's need a little room above them: everything 1.4 dB quieter
+                for (std::int32_t &v : both) v = v * 109 / 128;
+        }
         for (unsigned n = 0; n < kBatch; ++n) {
             rings[c][4][n] = clamp16(sum[c][n][0]);
             rings[c][5][n] = clamp16(sum[c][n][1]);
@@ -912,6 +991,8 @@ void key(Core &k, std::uint32_t mask, bool on) {
         if (trace_kon())
             std::fprintf(stderr, "[kon] %.4f s core %d voice %d %s (pending %d phase %d env %d end %d ssa 0x%05X)\n", trace_time(), static_cast<int>(&k - g_cores), i,
                          on ? "on" : "off", v.key_on ? 1 : 0, static_cast<int>(v.phase), v.env.level, v.end ? 1 : 0, v.ssa);
+        if (play_on(v, static_cast<int>(&k - g_cores), static_cast<unsigned>(i)) && trace_kon())
+            std::fprintf(stderr, "[kon] a sound at 0x%05X goes on in a spare voice, %llu so far\n", v.ssa, static_cast<unsigned long long>(g_spares_used));
         if (on) {
             v.key_on = true;
             if (!kon_late()) {
@@ -1063,6 +1144,7 @@ void reset() {
     std::fill(g_ram.begin(), g_ram.end(), 0);
     for (Core &k : g_cores) k = Core{};
     std::memset(g_block_end, 0, sizeof g_block_end);
+    for (Spare &s : g_spares) s.on = false;
     g_spdif_out = g_spdif_mode = g_spdif_media = 0;
     g_next_tick = 0;
     g_reverb_off = os::env("PS2_SPU2_REVERB") == "0";
@@ -1203,6 +1285,7 @@ void dump_voices() {
 
 // Called when the run ends (with PS2_DUMP_AUDIO set): closes the files the sound went into while it ran, the one path names
 // included. A file left open is closed when the program exits normally, or keeps its last header update.
+void set_spare_voices(int count) { g_spares_allowed = std::clamp(count, 0, kSpares); }
 void dump_audio(const char *) {
     g_chip_wav.close();
     g_out_wav.close();

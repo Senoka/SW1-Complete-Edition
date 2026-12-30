@@ -44,7 +44,7 @@ constexpr u32 kDrawSettings = 0x006C0170u, kInputSettings = 0x006BBD40u;  // the
 constexpr int kSettingsPage = 1, kPage = 18, kEffectsPage = 19, kMainRow = 6;  // our pages; our line on the first page
 
 enum Kind { kMainDraw, kMainInput, kPageDraw, kPageInput };
-enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kDetail, kResolution, kVSync, kUnlock, kWide, kHud, kButtons, kDefault, kDone, kRows };
+enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kDetail, kShadowFar, kResolution, kFilter, kVSync, kUnlock, kWide, kHud, kButtons, kRenderer, kExclusive, kDefault, kDone, kRows };
 // Both pages have more rows than fit, so they show kShown of them around the chosen one.
 constexpr int kPresetRow = 0, kFirstEffect = 1, kEffectsDefault = kFirstEffect + effects::kCount, kEffectsDone = kEffectsDefault + 1, kEffectsRows = kEffectsDone + 1, kShown = 9;
 constexpr u32 kEffectsRow = kRow + 4u, kEffectsTop = kRow + 8u, kOnOurs = kRow + 0xCu, kTop = kRow + 0x10u, kImportRow = kRow + 0x14u, kImportTop = kRow + 0x18u, kSettingsTop = kRow + 0x1Cu;  // kOnOurs: which of our rows of SETTINGS is the chosen one, from 1; 0 none
@@ -307,19 +307,19 @@ Picture finish(const Picture &word, Style style) {
 }
 
 // ---- the page's own archive, in the game's format
-constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIELD OF VIEW", "CAMERA HEIGHT", "SOLDIERS", "SQUAD SIZE", "TROOP DETAIL", "RESOLUTION", "V SYNC", "FPS UNLOCK", "WIDESCREEN", "HUD SIZE", "BUTTONS", "DEFAULT", "DONE", "GRAPHICS",
+constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIELD OF VIEW", "CAMERA HEIGHT", "SOLDIERS", "SQUAD SIZE", "TROOP DETAIL", "SHADOW REACH", "RESOLUTION", "TEXTURE FILTER", "V SYNC", "FPS UNLOCK", "WIDESCREEN", "HUD SIZE", "BUTTONS", "RENDERER", "EXCLUSIVE", "DEFAULT", "DONE", "GRAPHICS",
                                         // the second page, in the order of effects::Effect
                                         "PRESET", "SHADOWS", "LIGHTING", "METAL", "SKIN AND HAIR", "SUN HEIGHT", "SOFT SHADE", "SUN SHAFTS", "CLOUD SHADOWS", "GLOW", "DEPTH OF FIELD", "MIST", "WET GROUND", "WEATHER",
                                         "MOTION BLUR", "COLORS", "BRIGHTNESS", "ANTI ALIASING", "SHARPNESS", "VIGNETTE", "FILM GRAIN", "LENS FRINGE",
                                         // our rows of the SETTINGS page
-                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK", "INVERT CAMERA", "HORSE CALL",
+                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK", "INVERT CAMERA", "HORSE CALL", "MASS BATTLES", "SOUNDS AT ONCE", "SOUND DISTANCE", "ALLY BARS",
                                         // the IMPORT page
                                         "OTHER FILE"};
-constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 6, kLabelFile = kLabelOurs + kOurs;
+constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 10, kLabelFile = kLabelOurs + kOurs;
 static_assert(std::size(kLabels) == kLabelFile + 1);
 constexpr std::string_view kWords[] = {"NORMAL", "LARGE", "HUGE", "MEDIUM", "SMALL", "OFF", "ON", "LOW", "HIGH", "ULTRA", "PETALS", "LEAVES", "DUST", "FIREFLIES", "RAIN", "SNOW",
-                                       "VIVID", "WARM", "COLD", "FILM", "PAINTED", "MONO", "FXAA", "TAA", "AUTO", "PS", "XBOX", "SLOW", "FAST"};
-enum Word { kNormal, kLarge, kHuge, kMedium, kSmall, kOff, kOn, kLow, kHigh, kUltra, kPetals, kLeaves, kDust, kFireflies, kRain, kSnow, kVivid, kWarm, kCold, kFilm, kPainted, kMono, kFxaa, kTaa, kAuto, kPs, kXbox, kSlow, kFast };
+                                       "VIVID", "WARM", "COLD", "FILM", "PAINTED", "MONO", "FXAA", "TAA", "AUTO", "PS", "XBOX", "SLOW", "FAST", "DIRECTX", "VULKAN", "STICK", "PAD"};
+enum Word { kNormal, kLarge, kHuge, kMedium, kSmall, kOff, kOn, kLow, kHigh, kUltra, kPetals, kLeaves, kDust, kFireflies, kRain, kSnow, kVivid, kWarm, kCold, kFilm, kPainted, kMono, kFxaa, kTaa, kAuto, kPs, kXbox, kSlow, kFast, kDirectX, kVulkan, kStick, kDpad };
 enum Art { kArtHeading, kArtLabels, kArtWords = kArtLabels + 2 * static_cast<int>(std::size(kLabels)), kArtBars = kArtWords + 2 * static_cast<int>(std::size(kWords)), kArtImport = kArtBars + 4, kArtCount };
 
 std::vector<u8> g_archive;  // made once a run; the game's memory gets a copy
@@ -487,6 +487,9 @@ int height_level(int degrees) { return std::clamp(degrees / 3, 0, kLevels - 1); 
 int hud_choice() { return hud_size() >= 88 ? 0 : hud_size() >= 63 ? 1 : 2; }
 int scale() { return std::clamp(static_cast<int>(video_scale()), 1, 4); }
 
+constexpr int kUnlocks[] = {0, 120, 180, 1};  // off, low, medium, high: as many as the screen shows
+int unlock_choice(const GraphicsSettings &s) { return s.fps_unlock == 120 ? 1 : s.fps_unlock == 180 ? 2 : s.fps_unlock ? 3 : 0; }
+
 bool change(int row, int step) {
     GraphicsSettings s = graphics_settings();
     const auto move = [step](int now, int last) { return std::clamp(now + step, 0, last); };
@@ -546,9 +549,33 @@ bool change(int row, int step) {
         break;
     }
     case kUnlock: {
-        const int next = move(s.fps_unlock, 1);
-        if (next == s.fps_unlock) return false;
-        s.fps_unlock = next;
+        const int now = unlock_choice(s), next = move(now, 3);
+        if (next == now) return false;
+        s.fps_unlock = kUnlocks[next];
+        break;
+    }
+    case kShadowFar: {
+        const int next = move(s.shadow_distance, 2);
+        if (next == s.shadow_distance) return false;
+        s.shadow_distance = next;
+        break;
+    }
+    case kFilter: {
+        const int next = move(s.texture_filter, 4);
+        if (next == s.texture_filter) return false;
+        s.texture_filter = next;
+        break;
+    }
+    case kExclusive: {
+        const int next = move(s.exclusive, 1);
+        if (next == s.exclusive) return false;
+        s.exclusive = next;
+        break;
+    }
+    case kRenderer: {
+        const int next = move(s.renderer, 1);
+        if (next == s.renderer) return false;
+        s.renderer = next;
         break;
     }
     case kButtons: {
@@ -612,10 +639,14 @@ std::string text_of(int row) {
     case kUnlock: {
         const int most = between::most(s.v_sync != 0);
         if (most <= 60) return "Your screen shows 60 a second. More only without V SYNC.";
-        if (!s.fps_unlock) std::snprintf(b, sizeof b, "The game's own 60 pictures a second. On: up to %d.", most);
+        if (!s.fps_unlock) std::snprintf(b, sizeof b, "The game's own 60 pictures a second. High: up to %d.", most);
         else std::snprintf(b, sizeof b, "Up to %d pictures a second, at the game's own speed.", most);
         break;
     }
+    case kShadowFar: return effects::get()[effects::kShadows] ? "How far away shadows are drawn." : "How far shadows reach. Needs SHADOWS on the next page.";
+    case kFilter: return "Clear ground in the distance. Off as in the original game.";
+    case kExclusive: return "Full screen (F11) sets the monitor for the game. From the next F11.";
+    case kRenderer: return "How Windows draws, from the next start. Try it if DirectX fails.";
     case kButtons: return s.buttons == 1 ? "Shows the buttons of a PlayStation controller." : s.buttons == 2 ? "Shows the buttons of an Xbox controller." : "Shows the buttons of the controller you use.";
     case kWide: return widescreen_wanted() ? "Widescreen picture, 16:9." : "Original picture, 4:3.";
     case kHud: return widescreen_wanted() ? "Size of the gauges and the map in battle." : "Size of the gauges and the map. Needs widescreen.";
@@ -769,7 +800,11 @@ u32 draw_page(u32 s) {
             list.picture(archive, widescreen_wanted() ? 0x34 : 0x25, 0x1AC, y - 2, f.all);
             break;
         case kVSync: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.v_sync); break;
-        case kUnlock: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.fps_unlock); break;
+        case kUnlock: draw_choices(list, {kOff, kLow, kMedium, kHigh}, unlock_choice(now), y, f.all); break;
+        case kShadowFar: words(y, {{kNormal, 0x11C}, {kLarge, 0x18E}, {kHuge, 0x1F2}}, now.shadow_distance); break;
+        case kFilter: draw_choices(list, {kOff, kLow, kMedium, kHigh, kUltra}, now.texture_filter, y, f.all); break;
+        case kExclusive: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.exclusive); break;
+        case kRenderer: words(y, {{kDirectX, 0x11C}, {kVulkan, 0x1B6}}, now.renderer); break;
         case kButtons: words(y, {{kAuto, 0x11C}, {kPs, 0x18E}, {kXbox, 0x1F2}}, now.buttons); break;
         case kHud: words(y, {{kLarge, 0x11C}, {kMedium, 0x17E}, {kSmall, 0x1F2}}, hud_choice()); break;
         default: break;
@@ -819,19 +854,24 @@ u32 draw_effects(u32 s) {
     return list.end();
 }
 
-// The game's SETTINGS page with six rows more between its last one and DONE: its labels (pictures 9 to 15) and the five difficulties
+// The game's SETTINGS page with ten rows more between its last one and DONE: its labels (pictures 9 to 15) and the five difficulties
 // (31 to 35 chosen, 46 to 50 not), drawn as 6C0170 does. It scrolls as our pages do. Its own cursor is s + 520.
 constexpr u32 kSettingsRow = 0x520u;
 constexpr int kLastSetting = 5, kSettingsDone = 6;
 GraphicsSettings g_before;  // as the page was opened: triangle takes the changes back
-int GraphicsSettings::*const kOurSettings[kOurs] = {&GraphicsSettings::skip_castles, &GraphicsSettings::turn_lock, &GraphicsSettings::center_camera, &GraphicsSettings::right_stick, &GraphicsSettings::invert_camera, &GraphicsSettings::horse_call};
-constexpr int kOurLast[kOurs] = {1, 1, 1, 3, 1, 1};  // their last choice
-constexpr const char *kOurTexts[kOurs][2] = {{"Stages go on inside the castle, as in the original game.", "A stage is won once its battlefield is. No castle after it."},
+int GraphicsSettings::*const kOurSettings[kOurs] = {&GraphicsSettings::skip_castles, &GraphicsSettings::turn_lock, &GraphicsSettings::center_camera, &GraphicsSettings::right_stick, &GraphicsSettings::invert_camera, &GraphicsSettings::horse_call, &GraphicsSettings::mass_battles, &GraphicsSettings::sounds_at_once, &GraphicsSettings::sound_distance, &GraphicsSettings::ally_bars};
+constexpr int kOurFirst[kOurs] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 0};  // their first choice
+constexpr int kOurLast[kOurs] = {1, 1, 1, 3, 1, 2, 1, 3, 4, 1};  // their last choice
+constexpr const char *kOurTexts[kOurs][3] = {{"Stages go on inside the castle, as in the original game.", "A stage is won once its battlefield is. No castle after it."},
                                              {"Your attacks go where you point the stick.", "Attacks keep their direction, as in the original game."},
                                              {"L1 centers only while you stand, as in the original.", "L1 turns the camera behind you, whatever you do."},
                                              {"The right stick does nothing, as in the original game.", "The right stick moves the camera around you."},
                                              {"Push the right stick up to look up.", "Push the right stick up to look down."},
-                                             {"L3 does nothing, as in the original game.", "L3 calls your horse. Hold it to get on."}};
+                                             {"No calling, as in the original game.", "L3 calls your horse. Hold it to get on.", "Up on the D-pad calls your horse. Hold it to get on."},
+                                             {"At most 8 squads crowd into one place, as in the original.", "Any number of squads may join the same fight."},
+                                             {"New sounds cut off older ones, as in the original.", "In big fights sounds no longer cut each other off."},
+                                             {"How far away you hear a battle, as in the original.", "You hear a battle from farther away. From the next battle on."},
+                                             {"Only enemies and officers have life bars, as in the original.", "Your own soldiers have life bars too."}};
 void take_back() {
     GraphicsSettings now = graphics_settings();
     for (const auto member : kOurSettings) now.*member = g_before.*member;
@@ -863,7 +903,10 @@ u32 draw_settings(u32 s) {
             list.picture(kArt, label_picture(kLabelOurs + n, i == chosen), x, y, f.label);
             list.line(y + 29, f.all);
             if (kOurLast[n] > 1) {
-                draw_choices(list, {kOff, kSlow, kNormal, kFast}, now.*kOurSettings[n], y, f.all);
+                if (kOurLast[n] == 2) draw_choices(list, {kOff, kStick, kDpad}, now.*kOurSettings[n], y, f.all);
+                else if (kOurSettings[n] == &GraphicsSettings::sounds_at_once) draw_choices(list, {kNormal, kMedium, kHigh, kUltra}, now.*kOurSettings[n], y, f.all);
+                else if (kOurFirst[n]) draw_choices(list, {kNormal, kMedium, kHigh, kUltra}, now.*kOurSettings[n] - 1, y, f.all);
+                else draw_choices(list, {kOff, kSlow, kNormal, kFast}, now.*kOurSettings[n], y, f.all);
                 continue;
             }
             list.picture(kArt, kArtWords + 2 * kOff + on, 0x11C, y, f.all);
@@ -878,7 +921,8 @@ u32 draw_settings(u32 s) {
     }
     list.bar_colour(0);
     if (ours) {
-        std::string text = kOurTexts[ours - 1][now.*kOurSettings[ours - 1] != 0];
+        const int value = now.*kOurSettings[ours - 1];
+        std::string text = kOurTexts[ours - 1][kOurLast[ours - 1] == 2 ? value : value != kOurFirst[ours - 1]];
         if (const std::size_t at = text.find("L1"); at != std::string::npos && effects::xbox_buttons()) text.replace(at, 2, "LB");
         if (const std::size_t at = text.find("L3"); at != std::string::npos && effects::xbox_buttons()) text.replace(at, 2, "LS");
         explain(list, text, nullptr, f.all);
@@ -962,7 +1006,7 @@ u32 input_settings(u32 s) {
     } else if (b.repeated & (kLeft | kRight) || b.pressed & kCross) {
         GraphicsSettings now = graphics_settings();
         int &value = now.*kOurSettings[ours - 1];
-        const int last = kOurLast[ours - 1], want = b.repeated & kLeft ? std::max(value - 1, 0) : b.repeated & kRight ? std::min(value + 1, last) : (value + 1) % (last + 1);
+        const int first = kOurFirst[ours - 1], last = kOurLast[ours - 1], want = b.repeated & kLeft ? std::max(value - 1, first) : b.repeated & kRight ? std::min(value + 1, last) : value < last ? value + 1 : first;
         if (want != value) {
             value = want;
             set_graphics_settings(now);
@@ -1010,7 +1054,7 @@ u32 input_page(u32 s) {
         GraphicsSettings first;
         const GraphicsSettings now = graphics_settings();
         for (const auto member : kOurSettings) first.*member = now.*member;  // (those are on another page)
-        first.v_sync = now.v_sync, first.fps_unlock = now.fps_unlock, first.buttons = now.buttons;  // (and those are about the PC)
+        first.v_sync = now.v_sync, first.fps_unlock = now.fps_unlock, first.buttons = now.buttons, first.renderer = now.renderer, first.exclusive = now.exclusive;  // (and those are about the PC)
         set_graphics_settings(first);
         list.sound(1);
     }

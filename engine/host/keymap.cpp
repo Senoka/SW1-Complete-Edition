@@ -341,7 +341,8 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
         }
         if (name == "fpsunlock") {
             const std::string v = squash(value);
-            if (v != "on" && v != "off" && v != "0" && v != "1") bad("fps_unlock is on or off: ignored");
+            if (v == "120" || v == "180") config.fps_unlock = v == "120" ? 120 : 180;
+            else if (v != "on" && v != "off" && v != "0" && v != "1") bad("fps_unlock is off, on, 120 or 180: ignored");
             else config.fps_unlock = v == "on" || v == "1";
             continue;
         }
@@ -352,10 +353,38 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
             else config.invert_camera = n;
             continue;
         }
-        if (name == "horsecall") {
+        if (name == "texturefilter" || name == "exclusive") {
+            const std::string v = squash(value);
+            const int n = v == "off" ? 0 : v == "on" ? 1 : v.size() == 1 && v[0] >= '0' && v[0] <= '4' ? v[0] - '0' : -1;
+            if (n < 0 || (name == "exclusive" && n > 1)) bad("texture_filter is 0 to 4, exclusive on or off: ignored");
+            else (name == "exclusive" ? config.exclusive : config.texture_filter) = n;
+            continue;
+        }
+        if (name == "allybars") {
             const std::string v = squash(value);
             const int n = v == "off" || v == "0" ? 0 : v == "on" || v == "1" ? 1 : -1;
-            if (n < 0) bad("horse_call is on or off: ignored");
+            if (n < 0) bad("ally_bars is on or off: ignored");
+            else config.ally_bars = n;
+            continue;
+        }
+        if (name == "soundsatonce" || name == "sounddistance") {
+            const std::string v = squash(value);
+            const int n = v.size() == 1 && v[0] >= '0' && v[0] <= '4' ? v[0] - '0' : -1;
+            if (n < 0 || (name == "soundsatonce" ? n > 3 : n < 1)) bad("sounds_at_once is 0 to 3, sound_distance 1 to 4: ignored");
+            else (name == "soundsatonce" ? config.sounds_at_once : config.sound_distance) = n;
+            continue;
+        }
+        if (name == "massbattles" || name == "renderer" || name == "shadowdistance") {
+            const std::string v = squash(value);
+            const int n = v == "off" || v == "0" || v == "directx" ? 0 : v == "on" || v == "1" || v == "vulkan" ? 1 : v == "2" ? 2 : -1;
+            if (n < 0 || (n > 1 && name != "shadowdistance")) bad("mass_battles is on or off, renderer directx or vulkan, shadow_distance 0 to 2: ignored");
+            else (name == "massbattles" ? config.mass_battles : name == "renderer" ? config.renderer : config.shadow_distance) = n;
+            continue;
+        }
+        if (name == "horsecall") {
+            const std::string v = squash(value);
+            const int n = v == "off" || v == "0" ? 0 : v == "on" || v == "1" || v == "l3" ? 1 : v == "2" || v == "dpad" ? 2 : -1;
+            if (n < 0) bad("horse_call is off, l3 or dpad: ignored");
             else config.horse_call = n;
             continue;
         }

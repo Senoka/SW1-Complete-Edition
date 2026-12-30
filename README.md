@@ -64,7 +64,10 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **CENTER CAMERA:** L1 turns the camera behind you at any time.
 - **RIGHT STICK:** moves the camera around you, slow, normal or fast. Off as in the original.
 - **INVERT CAMERA:** push the right stick up to look down instead of up.
-- **HORSE CALL:** L3 calls your horse, hold it to get on. Not inside castles, as in the original.
+- **HORSE CALL:** L3 or up on the D-pad calls your horse, hold it to get on. Not inside castles, as in the original.
+- **MASS BATTLES:** any number of squads may join the same fight.
+- **SOUNDS AT ONCE** and **SOUND DISTANCE:** sounds no longer cut each other off, and you hear a battle from farther away.
+- **ALLY BARS:** your own soldiers have life bars too.
 - **IMPORT:** on the title menu, brings in the saves you have from PCSX2 or a real PlayStation 2. See below.
 
 ## Your old saves

@@ -43,8 +43,9 @@ bool marks() {
 }
 int most(bool waits) {
     const std::lock_guard<std::mutex> hold(g_screen_mutex);
-    if (!waits && !g_screen.pretended) return 240;
-    return g_screen.hz > 66.0 ? std::min(360, static_cast<int>(g_screen.hz + 0.5)) : 60;
+    const int asked = graphics_settings().fps_unlock, limit = asked > 60 ? asked : 360;
+    if (!waits && !g_screen.pretended) return std::min(limit, 240);
+    return g_screen.hz > 66.0 ? std::min(limit, static_cast<int>(g_screen.hz + 0.5)) : 60;
 }
 }  // namespace ps2::between
 
@@ -930,7 +931,8 @@ Beat beat(const Clock &c, int pace) {
         const double r = static_cast<double>(c.refresh) * (pace + 1);
         return c.step / r > 1.15 ? Beat{r, 0} : Beat{};
     }
-    const int fastest = c.waits ? (c.hz > 0 ? std::clamp(static_cast<int>(std::lround(c.hz * c.step / 1e9)), 1, 8) : 1) : 4;
+    const int asked = graphics_settings().fps_unlock, limit = asked > 60 ? asked / 60 : 8;
+    const int fastest = std::min(limit, c.waits ? (c.hz > 0 ? std::clamp(static_cast<int>(std::lround(c.hz * c.step / 1e9)), 1, 8) : 1) : 4);
     int n = fastest;
     for (int left = pace; left > 0 && n > 1; --left)
         do --n;

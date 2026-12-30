@@ -35,6 +35,7 @@ constexpr u32 kSaddle = 0x00521288u;           // the kind of the saddle's horse
 constexpr u32 kFlags = 0x00521440u;            // of the battle: 1 it runs, 20 no horses here (castles)
 constexpr u32 kPlayer = 0x004F8520u;           // +10 the character, +14 its number; 0x44 to the second player's
 constexpr u32 kPad = 0x0036D3B8u, kPadSize = 0x58u, kL3 = 2u;
+constexpr u32 kRaw = 0x0036D37Cu, kUp = 0x10u, kRight = 0x20u, kLeft = 0x80u;  // what the controller sent (a bit is 0 while down; kPad has "up" for the stick too)
 constexpr u32 kGetsOn = 0x20u;                 // of +2D0: jump, or get on when a horse is near
 constexpr u32 kNone = 255u, kStands = 2u, kGallops = 7u, kPlainKind = 1u;
 
@@ -326,6 +327,16 @@ void gets_on(Call &k, u32 man) {
     if (!ld16(man + 0x1B0u)) st32(man + 0x2D0u, ld32(man + 0x2D0u) | kGetsOn);
 }
 
+// Up on the D-pad calls and does not walk: what is left is left and right of it
+void only_calls(u32 man, u32 player, u32 raw) {
+    const u32 sticks = kRaw + kPadSize * player + 4u;  // left x, left y
+    const auto pushed = [](u32 v) { return v < 0x50u || v > 0xB0u; };
+    if (pushed(ld8(sticks)) || pushed(ld8(sticks + 1u))) return;  // the stick walks
+    const float across = raw & kRight ? 1.0f : raw & kLeft ? -1.0f : 0.0f;
+    const Eye &e = g_eye[player];
+    stick(man, -e.to_z * across, e.to_x * across);  // heights grow downwards, so right of (x, z) is (-z, x)
+}
+
 // A character's step begins (a0 its number; the added code asks only for the players)
 void player_step(const Cpu &c) {
     const u32 number = c.r[4].w[0], player = ld32(kPlayer + 0x14u) == number ? 0u : ld32(kPlayer + 0x44u + 0x14u) == number ? 1u : 2u;
@@ -337,7 +348,7 @@ void player_step(const Cpu &c) {
         return;
     }
     const bool gone = now < before || now - before > kGone;
-    const u32 down = ld32(kPad + kPadSize * player) & kL3, was = std::exchange(g_down[player], down);
+    const u32 raw = ~ld32(kRaw + kPadSize * player) & 0xFFFFu, down = graphics_settings().horse_call == 2 ? raw & kUp : ld32(kPad + kPadSize * player) & kL3, was = std::exchange(g_down[player], down);
     if (gone) g_call[player] = {}, g_leaves.fill(kNone), g_any = busy();  // another battle, or a state was loaded
     Call &k = g_call[player];
     if (log_on() && k.place != kNone) {
@@ -348,6 +359,7 @@ void player_step(const Cpu &c) {
                      static_cast<std::int16_t>(ld16(h + 0x2D6u)), seen(ldf(h), ldf(h + 8u)));
     }
     if (stopped() || ld32(man + 0x268u) & 0x300u) return;
+    if (down & kUp && !rides(man)) only_calls(man, player, raw);
     if (k.place != kNone) {
         const u32 horse = horse_of(k.place);
         const bool near = waits(k.place) && apart(man, horse) <= 270.0f, moves = ld16(horse + 0x1B0u) > kStands || k.moved > 2.0f;

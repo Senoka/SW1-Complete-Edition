@@ -177,6 +177,46 @@ fn quick_part(s: Setup, at: vec2<f32>, class_: u32, layer: u32, mu: u32, mv: u32
                             mix(quick_load(class_, layer, x, y1), quick_load(class_, layer, x1, y1), f.x), f.y));
 }
 
+// TEXTURE FILTER: how far a texture moves from this dot to the next, across and down, in texels (quick_pixel)
+var<private> quick_across: vec2<f32>;
+var<private> quick_down: vec2<f32>;
+
+fn quick_read(class_: u32, layer: u32, uv: vec2<f32>, lod: f32) -> vec4<f32> {
+    switch class_ {
+        case 0u { return textureSampleLevel(card_64, card_smooth, uv, layer, lod); }
+        case 1u { return textureSampleLevel(card_128, card_smooth, uv, layer, lod); }
+        case 2u { return textureSampleLevel(card_256, card_smooth, uv, layer, lod); }
+        case 3u { return textureSampleLevel(card_512, card_smooth, uv, layer, lod); }
+        default { return textureSampleLevel(card_1024, card_smooth, uv, layer, lod); }
+    }
+}
+
+// Ground seen at a flat angle: a dot covers a long, narrow piece of the texture. It is read several times along that piece, from a finer level than the
+// console takes (which goes by the distance alone), and also twice across where a texture has no smaller level. low, high: the place is kept in between.
+fn quick_filtered(s: Setup, class_: u32, layer: u32, at: vec2<f32>, size: f32, lod: f32, low: vec2<f32>, high: vec2<f32>) -> vec4<f32> {
+    let a = length(quick_across);
+    let b = length(quick_down);
+    let far = max(a, b);
+    let near = min(a, b);
+    let along = select(quick_down, quick_across, a > b);
+    let beside = select(quick_across, quick_down, a > b);
+    let most = f32(prm(22u));
+    if (!(far > 1.0) || far > 4096.0) {
+        return quick_read(class_, layer, at / size, lod);
+    }
+    let n = clamp(ceil(far / max(near, 1.0)), 1.0, most);
+    let level = min(lod, log2(max(max(near, far / n), 1.0)));
+    let rows = select(1.0, 2.0, s.mip == 0u && near > 1.4);
+    var sum = vec4<f32>(0.0);
+    for (var j = 0.0; j < rows; j = j + 1.0) {
+        for (var i = 0.0; i < n; i = i + 1.0) {
+            let place = at + along * ((i + 0.5) / n - 0.5) + beside * ((j + 0.5) / rows - 0.5);
+            sum = sum + quick_read(class_, layer, clamp(place, low, high) / size, level);
+        }
+    }
+    return sum / (n * rows);
+}
+
 fn quick_texel(s: Setup, u_in: f32, v_in: f32, q: f32) -> u32 {
     let what = quick.x;
     let layer = what & 0x3FFu;
@@ -210,6 +250,25 @@ fn quick_texel(s: Setup, u_in: f32, v_in: f32, q: f32) -> u32 {
     } else if (mv == 2u) {
         at.y = clamp(at.y, f32(quick.z & 0xFFFFu) + 0.5, f32(quick.z >> 16u) + 0.5);
     }
+    if (prm(22u) != 0u && smooth_ && !has(s, F_FST)) {
+        var low = vec2<f32>(-1e9);
+        var high = vec2<f32>(1e9);
+        if (mu == 1u) {
+            low.x = 0.5 * step;
+            high.x = max(whole.x - 0.5 * step, 0.5 * step);
+        } else if (mu == 2u) {
+            low.x = f32(quick.y & 0xFFFFu) + 0.5;
+            high.x = f32(quick.y >> 16u) + 0.5;
+        }
+        if (mv == 1u) {
+            low.y = 0.5 * step;
+            high.y = max(whole.y - 0.5 * step, 0.5 * step);
+        } else if (mv == 2u) {
+            low.y = f32(quick.z & 0xFFFFu) + 0.5;
+            high.y = f32(quick.z >> 16u) + 0.5;
+        }
+        return pack4x8unorm(quick_filtered(s, class_, layer, at, size, lod, low, high));
+    }
     var c: vec4<f32>;
     let uv = at / size;
     switch class_ {
@@ -231,6 +290,9 @@ struct CardPixel {
 // The pixel of a quick triangle: its colour in card_c, the set-up as far as anything after it needs it; card_hit false: none
 fn quick_pixel(in: QuickCorner) -> Setup {
     var s: Setup;
+    let texels = in.tex.xy / in.tex.z * vec2<f32>(f32(1u << ((in.a.w >> 16u) & 15u)), f32(1u << ((in.a.w >> 20u) & 15u)));
+    quick_across = dpdx(texels);
+    quick_down = dpdy(texels);
     s.flags = in.a.x & 0xFFFFu;
     s.aref = (in.a.x >> 16u) & 0xFFu;
     s.fix = in.a.x >> 24u;
