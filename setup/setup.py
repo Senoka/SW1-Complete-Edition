@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
+import art  # noqa: E402
 import copies  # noqa: E402
 import discs  # noqa: E402
 import vector_programs  # noqa: E402
@@ -256,8 +257,30 @@ def compile_all(tell):
     return objects
 
 
+def give_icon(program, path):
+    """The game's window and file get a face from the game as their icon (art.py). Without it they have the plain one of Windows."""
+    if not os.path.exists(path):
+        return
+    data, k = open(path, 'rb').read(), ctypes.windll.kernel32
+    k.BeginUpdateResourceW.restype = ctypes.c_void_p
+    k.UpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ushort, ctypes.c_char_p, ctypes.c_ulong]
+    k.EndUpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    to = k.BeginUpdateResourceW(program, 0)
+    if not to:
+        return say('the game has no icon')
+    group, good = data[:6], True
+    for i in range(int.from_bytes(data[4:6], 'little')):
+        entry = data[6 + 16 * i:22 + 16 * i]
+        size, at = int.from_bytes(entry[8:12], 'little'), int.from_bytes(entry[12:16], 'little')
+        good = good and k.UpdateResourceW(to, 3, i + 1, 0, data[at:at + size], size)
+        group += entry[:12] + (i + 1).to_bytes(2, 'little')
+    good = good and k.UpdateResourceW(to, 14, 1, 0, group, len(group))
+    if not k.EndUpdateResourceW(to, 0 if good else 1) or not good:
+        say('the game has no icon')
+
+
 def link(objects):
-    host = sorted('engine/ready/%s/host/%s' % (KIND, n) for n in os.listdir(os.path.join(READY, KIND, 'host')) if n.endswith('.obj'))
+    host = sorted('engine/ready/%s/host/%s' % (KIND, n) for n in os.listdir(os.path.join(READY, KIND, 'host')) if n.endswith('.obj') and not n.endswith('_icon.obj'))  # versions up to 1.3 had one with a drawn icon: an update leaves it behind
     new = os.path.join(GAME, 'ps2run.new.exe')
     words = [*MACHINE, '-ffp-contract=off', '-O3', '-DNDEBUG', '-mwindows', '-static-libgcc', '-static-libstdc++', '-Wl,--stack,16777216', *host, *objects,
              'engine/ready/%s/libps2runtime.a' % KIND, 'engine/ready/libSDL2.dll.a', 'engine/ready/libwgpu_native.a', *('-l' + n for n in LIBRARIES), '-o', short(new)]
@@ -267,6 +290,7 @@ def link(objects):
     if done.returncode:
         say('\n'.join(done.stdout.strip().splitlines()[-15:]))
         stop('The parts of the game could not be put together. Please report it with the log.')
+    give_icon(new, os.path.join(DATA, 'art', 'icon.ico'))
     try:
         for name in ('SDL2.dll', 'dxcompiler.dll'):
             shutil.copyfile(os.path.join(READY, name), os.path.join(GAME, name))
@@ -304,6 +328,9 @@ def main():
     problem = discs.plain(DATA, os.path.join(READY, 'chdunpack.exe'), lambda done, all_: progress(0.10 * done / all_, 'Unpacking your .chd files'))
     if problem:
         stop(problem)
+    problem = art.main(DATA)
+    if problem:
+        say(problem)
     if current():  # RecompLauncher runs this after every update
         return progress(1, 'Already built')
     if os.path.exists(os.path.join(GAME, 'made.txt')):  # from here on the game is not finished; made.txt comes back at the very end

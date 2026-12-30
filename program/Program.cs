@@ -25,6 +25,8 @@ using System.Text;
 static class Program
 {
     public const string Name = "Samurai Warriors Complete Edition";
+    static readonly Version number = Assembly.GetExecutingAssembly().GetName().Version;
+    public static readonly string Version = number.ToString(number.Build > 0 ? 3 : 2);  // 1.3 or 1.3.1
     public static readonly string Root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
     public static readonly bool Launched = Environment.GetEnvironmentVariable("RECOMPLAUNCHER") == "1";
     public static readonly string Data = Full(Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA")) ?? Path.Combine(Root, "recompdata");

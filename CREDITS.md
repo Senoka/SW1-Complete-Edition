@@ -16,4 +16,4 @@ wgpu-native was changed a little (`graphics-library/`): its part [wgpu-hal](http
 
 Samurai Warriors and Samurai Warriors: Xtreme Legends were made by Omega Force and published by Koei.
 
-The program's pictures are drawn by `program/art/paint.py`; nothing in them comes from the games.
+The program's pictures and letters are the games' own. They are read from your discs on your PC (`setup/art.py`); none are in the download.

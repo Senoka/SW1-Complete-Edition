@@ -2,6 +2,16 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3.1](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.1), 2026-12-30
+
+### Changed
+
+- **The launcher** is one title screen now, in the game's own pictures and letters: Yukimura and the logo, the bar from OPTIONS for how far the setup is, and a row of buttons: PLAY, FULL SCREEN, DISCS, SAVES, HELP and CREATE DESKTOP SHORTCUT. Everything is read from your own discs, so the window is plain until it has them; none of it is in the download.
+- **The icon** of the game and of its desktop shortcut is a face from the game.
+- FULL SCREEN in the launcher can be switched by screen readers too.
+
+The game itself is the same as in 1.3, and quick saves (F5) of 1.3 still load.
+
 ## [1.3](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3), 2026-12-30
 
 ### New

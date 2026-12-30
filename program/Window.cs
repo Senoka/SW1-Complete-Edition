@@ -1,5 +1,5 @@
-// The window: window.xaml with its pictures (art/paint.py), all of them inside the program. Three pages: Setup (the two discs), Work (the game is
-// being made), Home (Play). It looks into the discs with setup/discs.py, so there is one set of rules for what a right disc is.
+// The window: window.xaml. Its pictures and letters are the games' own, read from the player's discs (Art.cs, setup/art.py). Two pages: Home (the
+// title: Play, or how far the making of the game is) and Setup (the two discs). It looks into the discs with setup/discs.py, so there is one set of rules for what a right disc is.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -19,12 +19,12 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Swce;
 using Path = System.IO.Path;
 
 class MainWindow
 {
     const string Web = "https://github.com/Senoka/SW1-Complete-Edition";
-    static readonly string[][] Stages = { new[] { "Reading your discs", "0" }, new[] { "Translating", "0.13" }, new[] { "Building", "0.16" }, new[] { "Finishing", "0.98" } };
     static readonly string[] Tips = {
         "The game's own code is turned into a Windows program here, just for your PC.",
         "OPTIONS, then GRAPHICS: wider view, higher camera, more soldiers, shadows and light.",
@@ -37,26 +37,61 @@ class MainWindow
     Dictionary<string, string> discs;
     Process build, game;
     Group group;
-    bool searching, still;
-    double bar;
+    bool searching, still, failed;
+    string page = "Setup", about;
     DateTime started, buildingSince;
     double buildingFrom;
+    string percent = "";
     string lastWord = "", wrong = "";
     StreamWriter log;
     readonly DispatcherTimer tips = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
     int tip;
 
     T Get<T>(string name) where T : class { return window.FindName(name) as T; }
-    TextBlock Text(string name) { return Get<TextBlock>(name); }
+    Words Text(string name) { return Get<Words>(name); }
     Button Knob(string name) { return Get<Button>(name); }
     Brush Colour(string name) { return (Brush)window.FindResource(name); }
     static Stream Piece(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }
 
-    static BitmapImage Picture(string name)
+    // Puts the games' pictures and letters on, as far as they are there.
+    void Dress()
     {
-        BitmapImage b = new BitmapImage();
-        b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.StreamSource = Piece(name); b.EndInit(); b.Freeze();
-        return b;
+        Art.Load();
+        foreach (string[] two in new[] { new[] { "Scene", "scene" }, new[] { "Officer", "officer" }, new[] { "Dusk", "dusk" }, new[] { "LogoXL", "logo-xl" }, new[] { "LogoSW1", "logo-sw1" },
+                                         new[] { "On", "on" }, new[] { "Off", "off" }, new[] { "OnDim", "on-dim" }, new[] { "OffDim", "off-dim" } })
+            window.Resources[two[0]] = Art.Picture(two[1]);
+        foreach (string[] two in new[] { new[] { "Ink", "ink" }, new[] { "Glow", "glow" }, new[] { "Panel", "panel" }, new[] { "Slots", "slot" }, new[] { "Lit", "lit" } })
+        {
+            BitmapSource b = Art.Picture(two[1]);
+            ImageBrush fill = b == null ? null : new ImageBrush(b);  // fills a place of any size
+            if (fill != null && (two[1] == "slot" || two[1] == "lit"))  // these stand side by side
+            { fill.TileMode = TileMode.Tile; fill.ViewportUnits = BrushMappingMode.Absolute; fill.Viewport = new Rect(0, 0, b.PixelWidth, b.PixelHeight); }
+            window.Resources[two[0]] = fill;
+        }
+        window.Resources["Plain"] = Art.Lettered ? Visibility.Collapsed : Visibility.Visible;
+        foreach (string k in Program.Keys) Text("Name" + k).Visibility = Art.Picture("logo-" + k.ToLowerInvariant()) == null ? Visibility.Visible : Visibility.Collapsed;
+        if (Art.Picture("face") != null) window.Icon = Art.Picture("face");
+        Again(window);
+    }
+
+    static void Again(DependencyObject from)  // every text is measured and drawn anew
+    {
+        Words w = from as Words;
+        if (w != null) { w.InvalidateMeasure(); w.InvalidateVisual(); }
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(from); i++) Again(VisualTreeHelper.GetChild(from, i));
+    }
+
+    // Reads the pictures from the discs (once for each) and puts them on.
+    void Fetch()
+    {
+        if (!File.Exists(Program.Python) || !File.Exists(Path.Combine(Program.Data, "discs.txt"))) return;
+        Task.Factory.StartNew(() =>
+        {
+            ProcessStartInfo how = new ProcessStartInfo(Program.Python, "-I -X utf8 " + Program.Quote(Path.Combine(Program.SetupFolder, "art.py")) + " " + Program.Quote(Program.Data));
+            how.UseShellExecute = false; how.CreateNoWindow = true;
+            using (Process p = Process.Start(how)) p.WaitForExit();
+            window.Dispatcher.BeginInvoke(new Action(Dress));
+        });
     }
 
     public int Run(string[] args)
@@ -66,19 +101,15 @@ class MainWindow
         Application app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.DispatcherUnhandledException += (s, e) => { MessageBox.Show(e.Exception.Message, Program.Name, MessageBoxButton.OK, MessageBoxImage.Warning); e.Handled = true; };
         window = (Window)XamlReader.Load(Piece("window.xaml"));
-        window.Icon = Picture("seal.png");
-        Get<Image>("Scene").Source = Picture("scene.jpg");
-        foreach (string n in new[] { "Seal", "Seal2", "Seal3" }) Get<Image>(n).Source = Picture("seal.png");
-        Text("Small").Text = "Version " + Assembly.GetExecutingAssembly().GetName().Version.ToString(2) + ". A fan project, not connected with KOEI TECMO or Sony. It plays from your own discs.";
-        foreach (string k in Program.Keys) Plate(Get<Canvas>("Plate" + k), k == "XL");
+        about = "Version " + Program.Version + ". A fan project, not connected with KOEI TECMO or Sony. It plays from your own discs.";
         discs = Program.Discs();
         Get<CheckBox>("Full").IsChecked = File.Exists(FullFile);
-        if (Program.Launched) Knob("Shortcut").Visibility = Visibility.Collapsed;  // RecompLauncher makes its own
         Wire(app);
+        Dress();
         if (pictures != null) { Pictures(pictures); return 0; }
         if (Environment.GetEnvironmentVariable("PS2_WINDOW_BACK") == "1") window.ShowActivated = false;  // tests
-        Show(Program.Built() && Have("SW1") && Have("XL") ? "Home" : "Setup");
-        Blossoms();
+        Show(Have("SW1") && Have("XL") ? "Home" : "Setup");
+        Fetch();
         window.Closed += (s, e) => { StopBuild(); app.Shutdown(); };
         window.Show();
         string[] places = args.Where(a => !a.StartsWith("--")).ToArray();
@@ -95,7 +126,7 @@ class MainWindow
         window.MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) try { window.DragMove(); } catch (InvalidOperationException) { } };
         Knob("Close").Click += (s, e) => Leave();
         Knob("Minimize").Click += (s, e) => window.WindowState = WindowState.Minimized;
-        Knob("Play").Click += (s, e) => Play();
+        Knob("Play").Click += (s, e) => { if (Program.Built() && !Program.Newer() && !failed) Play(); else if (Have("SW1") && Have("XL")) Build(); else Show("Setup"); };
         Knob("ToDiscs").Click += (s, e) => Show("Setup");
         Knob("SetupBack").Click += (s, e) => Show("Home");
         Knob("ToSaves").Click += (s, e) => { Directory.CreateDirectory(Program.Saves); Process.Start("explorer.exe", Program.Quote(Program.Saves)); };
@@ -112,25 +143,25 @@ class MainWindow
                 if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) Search(new[] { d.SelectedPath }, true);
         };
         Knob("Install").Click += (s, e) => Build();
-        Knob("Retry").Click += (s, e) => { if (Have("SW1") && Have("XL")) Build(); else Show("Setup"); };
-        Knob("Stop").Click += (s, e) => { StopBuild(); Show(Program.Built() ? "Home" : "Setup"); };
+        Knob("Stop").Click += (s, e) => { StopBuild(); Show("Home"); };
         Knob("OpenLog").Click += (s, e) => { if (File.Exists(LogFile)) Process.Start("notepad.exe", Program.Quote(LogFile)); };
-        Get<CheckBox>("Full").Click += (s, e) =>
+        RoutedEventHandler full = (s, e) =>
         {
             Directory.CreateDirectory(Program.Saves);
             if (Get<CheckBox>("Full").IsChecked == true) File.WriteAllText(FullFile, "The game starts in full screen while this file is here.\r\n"); else File.Delete(FullFile);
         };
+        Get<CheckBox>("Full").Checked += full; Get<CheckBox>("Full").Unchecked += full;
         DragEventHandler over = (s, e) =>
         {
             bool files = e.Data.GetDataPresent(DataFormats.FileDrop) && build == null;
             e.Effects = files ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true;
-            Get<Border>("DropMark").Visibility = files ? Visibility.Visible : Visibility.Collapsed;
+            Get<Grid>("DropMark").Visibility = files ? Visibility.Visible : Visibility.Collapsed;
         };
         window.PreviewDragEnter += over; window.PreviewDragOver += over;
-        window.PreviewDragLeave += (s, e) => Get<Border>("DropMark").Visibility = Visibility.Collapsed;
+        window.PreviewDragLeave += (s, e) => Get<Grid>("DropMark").Visibility = Visibility.Collapsed;
         window.Drop += (s, e) =>
         {
-            Get<Border>("DropMark").Visibility = Visibility.Collapsed;
+            Get<Grid>("DropMark").Visibility = Visibility.Collapsed;
             string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (files != null && build == null) { Show("Setup"); Search(files, true); }
         };
@@ -143,55 +174,54 @@ class MainWindow
         window.Close();
     }
 
-    void Show(string page)
+    void Show(string to)
     {
-        foreach (string p in new[] { "Home", "Setup", "Work" }) Get<Grid>(p).Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
-        Get<Rectangle>("Shade").Opacity = page == "Home" ? 0 : 1;
-        if (page == "Home")
-        {
-            Text("HomeNote").Text = Program.Newer() ? "This is a newer version than the game that is made. Press \"Discs and setup\", then \"Update the game\"." : "";
-            Knob("Play").Focus();
-        }
-        if (page == "Setup") UpdateSetup();
+        page = to;
+        foreach (string p in new[] { "Home", "Setup" }) Get<Grid>(p).Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
+        if (page == "Setup") UpdateSetup(); else UpdateHome();
+    }
+
+    void Say(string status, string more, string colour) { Text("Status").Text = status; Text("More").Text = more; Text("Status").Ink = Colour(colour); }
+
+    void UpdateHome()  // when nothing is being made
+    {
+        failed = false;
+        bool built = Program.Built(), newer = Program.Newer();
+        if (!built) Say("Both discs are here.", "Your PC makes the game from them, once: 1 to 10 minutes, 1.5 GB of space.", "Paper");
+        else if (newer) Say("This is a newer version.", "Your saves and settings stay as they are.", "Paper");
+        else Say("Ready to play.", "", "Paper");
+        Buttons(!built ? "SET UP" : newer ? "UPDATE" : "PLAY", true, false);
+        Knob("Play").Focus();
+    }
+
+    void Buttons(string first, bool can, bool making)
+    {
+        Knob("Play").Content = first; Knob("Play").IsEnabled = can; Knob("ToDiscs").IsEnabled = !making;
+        Get<Grid>("Gauge").Visibility = making || failed ? Visibility.Visible : Visibility.Collapsed;
+        Knob("Stop").Visibility = making ? Visibility.Visible : Visibility.Collapsed;
+        Knob("OpenLog").Visibility = failed ? Visibility.Visible : Visibility.Collapsed;
+        Knob("Shortcut").Visibility = making || failed || Program.Launched || !Program.Built() ? Visibility.Collapsed : Visibility.Visible;  // RecompLauncher makes its own
+        if (!making) { Text("Small").Text = about; Text("Small").Ink = Colour("Quiet"); }
     }
 
     // ---- the discs
-    void Plate(Canvas c, bool gold)  // a disc, drawn
-    {
-        Color a = gold ? Color.FromRgb(0xE6, 0xBC, 0x78) : Color.FromRgb(0xC9, 0x41, 0x4B);
-        Action<double, Brush, Brush, double> ring = (size, fill, line, thick) =>
-        {
-            Ellipse e = new Ellipse { Width = size, Height = size, Fill = fill, Stroke = line, StrokeThickness = thick };
-            Canvas.SetLeft(e, 38 - size / 2); Canvas.SetTop(e, 38 - size / 2); c.Children.Add(e);
-        };
-        GradientStopCollection g = new GradientStopCollection();
-        for (int i = 0; i <= 8; i++) g.Add(new GradientStop(i % 2 == 0 ? Color.FromRgb(0x3A, 0x30, 0x55) : Color.FromRgb((byte)(a.R * 0.72), (byte)(a.G * 0.72), (byte)(a.B * 0.72)), i / 8.0));
-        ring(76, new LinearGradientBrush(g, 40), new SolidColorBrush(a), 1.5);
-        ring(58, null, new SolidColorBrush(Color.FromArgb(0x44, 0xFF, 0xFF, 0xFF)), 1);
-        ring(30, new SolidColorBrush(Color.FromRgb(0x1A, 0x15, 0x2C)), new SolidColorBrush(a), 1.2);
-        ring(11, new SolidColorBrush(Color.FromRgb(0x0D, 0x0D, 0x1B)), new SolidColorBrush(Color.FromArgb(0x88, 0xFF, 0xFF, 0xFF)), 1);
-    }
-
     void UpdateSetup()
     {
         foreach (string k in Program.Keys)
         {
             bool there = Have(k);
-            Text("Disc" + k).Text = there ? Path.GetFileName(discs[k]) : searching ? "Looking..." : discs.ContainsKey(k) ? "No longer at " + discs[k] : "Still needed";
+            Text("Disc" + k).Text = there ? "\u2713 " + Path.GetFileName(discs[k]) : searching ? "Looking..." : discs.ContainsKey(k) ? "No longer at " + discs[k] : "Still needed";
             Text("Disc" + k).ToolTip = there ? discs[k] : null;
-            Text("Disc" + k).Foreground = Colour(there ? "Paper" : "Quiet");
-            Text("Mark" + k).Text = there ? "\uE73E" : "\uECCA";
-            Text("Mark" + k).Foreground = Colour(there ? "Good" : "Gold");
-            Get<Border>("Card" + k).BorderBrush = there ? new SolidColorBrush(Color.FromArgb(0xAA, 0xA7, 0xD3, 0xA0)) : new SolidColorBrush(Color.FromArgb(0x55, 0xC3, 0xB4, 0xC2));
-            Get<Canvas>("Plate" + k).Opacity = there ? 1 : 0.35;
+            Text("Disc" + k).Ink = Colour(there ? "Good" : "Gold");
+            Get<Image>("Logo" + k).Opacity = there ? 1 : 0.35;
         }
         bool all = Have("SW1") && Have("XL"), built = Program.Built(), newer = Program.Newer();
         Text("SetupHead").Text = all ? "Both discs are here" : Have("SW1") || Have("XL") ? "One more disc" : "Bring your two discs";
         Knob("Install").IsEnabled = all && !searching;
-        Knob("Install").Content = !built ? "Set up the game" : newer ? "Update the game" : "Make it again";
-        Knob("SetupBack").Visibility = built && all ? Visibility.Visible : Visibility.Collapsed;
+        Knob("Install").Content = !built ? "SET UP" : newer ? "UPDATE" : "MAKE AGAIN";
+        Knob("SetupBack").Visibility = all ? Visibility.Visible : Visibility.Hidden;
         Text("SetupCost").Text = newer ? "Your saves and settings stay as they are." : built ? "The game is made already. This is only needed after an update."
-            : "Your PC makes the game from your discs, once. That takes about 1 to 10 minutes and needs 1.5 GB of space. Nothing is downloaded or installed.";
+            : "Your PC makes the game from your discs, once. That takes 1 to 10 minutes and 1.5 GB of space. Nothing is downloaded.";
     }
 
     static void Walk(string folder, int depth, List<string> found)
@@ -262,58 +292,39 @@ class MainWindow
         else if (asked && notes.Count == 0) notes.Add("Neither of the two games is in there. They have to be .iso or .chd files.");
         Text("SetupNote").Text = Have("SW1") && Have("XL") ? "" : string.Join("\n", notes.Take(2));
         UpdateSetup();
+        Fetch();
+        if (page == "Setup" && !Program.Built() && Have("SW1") && Have("XL")) Show("Home");
     }
 
     // ---- making the game
     static string LogFile { get { return Path.Combine(Program.Logs, "setup.log"); } }
 
-    void NextTip() { Text("Tip").Text = Tips[tip++ % Tips.Length]; }
-
-    void Rows(double far, bool bad)
-    {
-        StackPanel all = Get<StackPanel>("Steps");
-        all.Children.Clear();
-        for (int i = 0; i < Stages.Length; i++)
-        {
-            double from = double.Parse(Stages[i][1], CultureInfo.InvariantCulture), to = i + 1 < Stages.Length ? double.Parse(Stages[i + 1][1], CultureInfo.InvariantCulture) : 1;
-            bool done = far >= to, now = !done && far >= from;
-            string sign = done ? "\uE73E" : now ? (bad ? "\uE711" : "\uE768") : "\uECCA", colour = done ? "Good" : now ? (bad ? "Bad" : "Gold") : "Quiet";
-            StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 38, 0), Opacity = done || now ? 1 : 0.55 };
-            row.Children.Add(new TextBlock { Text = sign, FontFamily = (FontFamily)window.FindResource("Signs"), FontSize = 14, Foreground = Colour(colour), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 9, 0) });
-            row.Children.Add(new TextBlock { Text = Stages[i][0], FontSize = 15.5 });
-            all.Children.Add(row);
-        }
-    }
+    void NextTip() { Text("Small").Text = Tips[tip++ % Tips.Length]; Text("Small").Ink = Colour("Gold"); }
 
     void SetBar(double far)
     {
-        bar = far;
-        Text("Percent").Text = (int)Math.Floor(far * 100 + 0.001) + "%";
-        double whole = window.Width - 130;
-        if (still) Get<Border>("Bar").Width = Math.Max(10, whole * far);
-        else Get<Border>("Bar").BeginAnimation(FrameworkElement.WidthProperty, new DoubleAnimation(Math.Max(10, whole * far), TimeSpan.FromSeconds(0.5)) { EasingFunction = new QuadraticEase() });
+        const int Lights = 63;
+        percent = (int)Math.Floor(far * 100 + 0.001) + "%";
+        Get<Grid>("Bar").Width = 16 * Math.Max(1, (int)(far * Lights + 0.001));
     }
 
     void WorkPage()
     {
-        Text("WorkHead").Text = Program.Newer() ? "Updating your game" : "Making your game";
-        Text("WorkText").Text = "This is needed only once. You can use the PC meanwhile.";
-        Text("WorkText").Foreground = Colour("Quiet");
-        Text("WorkDetail").Text = Text("WorkTime").Text = "";
-        Knob("Retry").Visibility = Knob("OpenLog").Visibility = Visibility.Collapsed;
-        Knob("Stop").Content = "Stop";
-        SetBar(0); Rows(0, false); NextTip(); Show("Work");
+        failed = false;
+        Show("Home");
+        Say("Reading your discs", "This is needed only once.", "Paper");
+        SetBar(0); Buttons(Program.Newer() ? "UPDATE" : Program.Built() ? "PLAY" : "SET UP", false, true); NextTip();
     }
 
     void Build()
     {
         if (build != null) return;
-        if (game != null) { Text("SetupNote").Text = "The game is running. Close it first."; return; }
+        if (game != null) { Show("Home"); Say("The game is running.", "Close it first.", "Bad"); return; }
         WorkPage();
         started = DateTime.Now; buildingSince = DateTime.MinValue; lastWord = wrong = "";
         Directory.CreateDirectory(Program.Logs);
         log = new StreamWriter(LogFile, false, new UTF8Encoding(false)) { AutoFlush = true };
-        log.WriteLine(Program.Name + " " + Assembly.GetExecutingAssembly().GetName().Version.ToString(2) + ", " + Environment.OSVersion + ", " + Environment.ProcessorCount + " threads");
+        log.WriteLine(Program.Name + " " + Program.Version + ", " + Environment.OSVersion + ", " + Environment.ProcessorCount + " threads");
         build = new Process { StartInfo = Program.Setup(Program.Keys.Select(k => "--" + k.ToLowerInvariant() + "=" + discs[k])), EnableRaisingEvents = true };
         Process mine = build;
         DataReceivedEventHandler said = (s, e) => { if (e.Data != null) window.Dispatcher.BeginInvoke(new Action(() => { if (mine == build) Line(e.Data); })); };
@@ -337,8 +348,8 @@ class MainWindow
             return;
         }
         double far = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
-        SetBar(far); Rows(far, false);
-        Text("WorkDetail").Text = m.Groups[2].Value;
+        SetBar(far);
+        string rest = "only once.";
         if (far >= 0.16 && far < 0.98)
         {
             if (buildingSince == DateTime.MinValue) { buildingSince = DateTime.Now; buildingFrom = far; }
@@ -346,10 +357,10 @@ class MainWindow
             if (took > 8 && gone > 0.04)
             {
                 double left = took / gone * (0.98 - far);
-                Text("WorkTime").Text = left < 50 ? "less than a minute left" : "about " + Math.Ceiling(left / 60) + " min left";
+                rest = left < 50 ? "less than a minute left." : "about " + Math.Ceiling(left / 60) + " min left.";
             }
         }
-        else Text("WorkTime").Text = "";
+        Say(m.Groups[2].Value, percent + ", " + rest, "Paper");
     }
 
     void StopBuild()
@@ -366,9 +377,9 @@ class MainWindow
         StopBuild();
         if (code == 0)
         {
-            SetBar(1); discs = Program.Discs(); Show("Home");
+            discs = Program.Discs(); Dress(); Show("Home");
             int s = (int)(DateTime.Now - started).TotalSeconds;
-            Text("HomeNote").Text = "Your game is ready" + (s < 5 ? "." : s < 100 ? ", made in " + s + " seconds." : ", made in " + Math.Round(s / 60.0) + " minutes.");
+            Say("Ready to play.", "Made" + (s < 5 ? "." : s < 100 ? " in " + s + " seconds." : " in " + Math.Round(s / 60.0) + " minutes."), "Paper");
             window.Activate();
             return;
         }
@@ -377,12 +388,10 @@ class MainWindow
 
     void Failed(string why)
     {
-        Rows(bar, true);
-        Text("WorkHead").Text = "The setup stopped";
-        Text("WorkText").Text = why; Text("WorkText").Foreground = Colour("Bad");
-        Text("WorkDetail").Text = "What is done already is kept."; Text("WorkTime").Text = ""; Text("Tip").Text = "";
-        Knob("Retry").Visibility = Knob("OpenLog").Visibility = Visibility.Visible;
-        Knob("Stop").Content = "Back";
+        failed = true;
+        Say(why, "", "Bad");
+        Buttons("TRY AGAIN", true, false);
+        Text("Small").Text = "What is done already is kept.";
     }
 
     // ---- playing
@@ -394,7 +403,7 @@ class MainWindow
         if (how == null) { discs = Program.Discs(); Show("Setup"); Text("SetupNote").Text = problem; return; }
         game = Process.Start(how);
         Process mine = game;
-        Knob("Play").Content = "Playing"; Knob("Play").IsEnabled = false;
+        Say("The game is running.", "", "Paper"); Knob("Play").IsEnabled = false;
         window.WindowState = WindowState.Minimized;
         DateTime since = DateTime.Now;
         Task.Factory.StartNew(() =>
@@ -402,10 +411,10 @@ class MainWindow
             mine.WaitForExit();
             window.Dispatcher.BeginInvoke(new Action(() =>
             {
-                game = null; Knob("Play").Content = "Play"; Knob("Play").IsEnabled = true;
+                game = null; if (build == null && page == "Home") UpdateHome(); Knob("Play").IsEnabled = build == null;
                 window.WindowState = WindowState.Normal;
                 if (mine.ExitCode != 0 && (DateTime.Now - since).TotalSeconds < 30)
-                    Text("HomeNote").Text = "The game closed right after it started. Updating the driver of the graphics card often helps. The log is in the saves folder, under logs.";
+                    Say("The game closed right after it started. Updating the driver of the graphics card often helps. The log is in the saves folder, under logs.", "", "Bad");
             }));
         });
     }
@@ -417,34 +426,10 @@ class MainWindow
         string at = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Program.Name + ".lnk");
         object link = kind.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { at });
         string exe = Assembly.GetExecutingAssembly().Location;
-        foreach (string[] two in new[] { new[] { "TargetPath", exe }, new[] { "WorkingDirectory", Program.Root }, new[] { "IconLocation", exe + ",0" } })
+        foreach (string[] two in new[] { new[] { "TargetPath", exe }, new[] { "WorkingDirectory", Program.Root }, new[] { "IconLocation", (File.Exists(Path.Combine(Art.Folder, "icon.ico")) ? Path.Combine(Art.Folder, "icon.ico") : exe) + ",0" } })
             link.GetType().InvokeMember(two[0], BindingFlags.SetProperty, null, link, new object[] { two[1] });
         link.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
-        Text("HomeNote").Text = "There is a shortcut on your desktop now.";
-    }
-
-    // ---- petals in the wind
-    void Blossoms()
-    {
-        if (!still && !SystemParameters.ClientAreaAnimation) return;
-        Canvas air = Get<Canvas>("Petals");
-        BitmapImage petal = Picture("petal.png");
-        Random r = new Random(still ? 4 : Environment.TickCount);
-        for (int i = 0; i < 24; i++)
-        {
-            double size = 7 + r.NextDouble() * 11, x = window.Width * (0.25 + r.NextDouble() * 0.95), time = 13 + r.NextDouble() * 15;
-            RotateTransform turn = new RotateTransform(r.Next(360));
-            TranslateTransform move = new TranslateTransform();
-            TransformGroup both = new TransformGroup(); both.Children.Add(turn); both.Children.Add(move);
-            Image p = new Image { Source = petal, Width = size, Opacity = 0.45 + r.NextDouble() * 0.5, RenderTransform = both, RenderTransformOrigin = new Point(0.5, 0.5) };
-            Canvas.SetLeft(p, x); Canvas.SetTop(p, -30);
-            air.Children.Add(p);
-            if (still) { move.X = -180 * r.NextDouble(); move.Y = r.NextDouble() * window.Height; continue; }
-            TimeSpan begin = TimeSpan.FromSeconds(-r.NextDouble() * time);
-            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, window.Height + 60, TimeSpan.FromSeconds(time)) { RepeatBehavior = RepeatBehavior.Forever, BeginTime = begin });
-            move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, -260 - r.NextDouble() * 200, TimeSpan.FromSeconds(time)) { RepeatBehavior = RepeatBehavior.Forever, BeginTime = begin });
-            turn.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(turn.Angle, turn.Angle + (r.Next(2) == 0 ? 360 : -360), TimeSpan.FromSeconds(5 + r.NextDouble() * 6)) { RepeatBehavior = RepeatBehavior.Forever });
-        }
+        Say("There is a shortcut on your desktop now.", "", "Paper");
     }
 
     // ---- pictures of the pages
@@ -461,15 +446,15 @@ class MainWindow
     void Pictures(string folder)
     {
         Directory.CreateDirectory(folder);
-        Blossoms();
         string real = Assembly.GetExecutingAssembly().Location;  // any file that is there
         discs = new Dictionary<string, string>();
         Show("Setup"); Shoot(folder, "setup empty");
         Text("SetupNote").Text = "Samurai Warriors 2 (USA).iso: another game: Samurai Warriors 2.";
-        discs["XL"] = real; UpdateSetup(); Text("DiscXL").Text = "Samurai Warriors - Xtreme Legends (USA).iso"; Shoot(folder, "setup one");
-        discs["SW1"] = real; Text("SetupNote").Text = ""; UpdateSetup(); Text("DiscSW1").Text = "Samurai Warriors (USA).iso"; Text("DiscXL").Text = "Samurai Warriors - Xtreme Legends (USA).iso"; Shoot(folder, "setup");
-        WorkPage(); SetBar(0.57); Rows(0.57, false); Text("WorkDetail").Text = "Building the game, part 88 of 176"; Text("WorkTime").Text = "about 2 min left"; NextTip(); Shoot(folder, "work");
+        discs["XL"] = real; UpdateSetup(); Text("DiscXL").Text = "\u2713 Samurai Warriors - Xtreme Legends (USA).iso"; Shoot(folder, "setup one");
+        discs["SW1"] = real; Text("SetupNote").Text = ""; UpdateSetup(); Text("DiscSW1").Text = "\u2713 Samurai Warriors (USA).iso"; Text("DiscXL").Text = "\u2713 Samurai Warriors - Xtreme Legends (USA).iso"; Shoot(folder, "setup");
+        Show("Home"); Shoot(folder, "title");
+        WorkPage(); SetBar(0.57); Say("Building the game, part 88 of 176", "57%, about 2 min left.", "Paper"); NextTip(); Shoot(folder, "work");
         Failed("There are only 0.8 GB free on this drive. The game needs 1.5 GB. Make some room, or move the whole folder to another drive."); Shoot(folder, "stopped");
-        Show("Home"); Text("HomeNote").Text = ""; Shoot(folder, "home");
+        failed = false; Say("Ready to play.", "", "Paper"); Buttons("PLAY", true, false); Knob("Shortcut").Visibility = Visibility.Visible; Shoot(folder, "home");
     }
 }

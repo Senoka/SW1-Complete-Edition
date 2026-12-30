@@ -2,8 +2,6 @@
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-![The program](images/home.png)
-
 Samurai Warriors and Samurai Warriors: Xtreme Legends (PlayStation 2, 2004) as one native Windows game. No emulator: the games' own code is
 translated to C++ on your PC and compiled there, from your own discs.
 
@@ -25,13 +23,11 @@ Take the file that ends in **Windows-x64.zip**. Everything the setup needs is in
 1. Unpack the zip into a folder of its own (right-click it, **Extract All**).
 2. Start **Samurai Warriors Complete Edition**. If Windows asks because the file is from the internet: *More info*, then *Run anyway*.
 3. Drop your two disc images, or the folder they are in, onto the window.
-4. Press **Set up the game**. Your PC makes the game from your discs, once. That takes about 1 to 10 minutes.
-5. Press **Play**.
-
-![The setup](images/setup.png)
+4. Press **SET UP**. Your PC makes the game from your discs, once. That takes about 1 to 10 minutes.
+5. Press **PLAY**.
 
 Nothing is installed into Windows and no administrator rights are needed. To remove everything, delete the folder (your saves are in
-`recompdata\saves`). For an update, close the game, unpack the new zip over the old folder, start the program and press **Update the game**;
+`recompdata\saves`). For an update, close the game, unpack the new zip over the old folder, start the program and press **UPDATE**;
 your saves and settings stay.
 
 **With RecompLauncher:** the same download works with [RecompLauncher](https://recomplauncher.com). It asks for your two discs, makes the

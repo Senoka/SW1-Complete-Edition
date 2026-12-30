@@ -958,7 +958,7 @@ if(PS2_GENERATED)
         # without either still makes a working program, just without the icon.
         include(CheckLanguage)
         check_language(RC)
-        if(CMAKE_RC_COMPILER AND EXISTS "${CMAKE_SOURCE_DIR}/assets/icon.ico")
+        if(FALSE)  # The icon comes from the game itself: setup/setup.py puts it in
             enable_language(RC)
             target_sources(ps2run PRIVATE host/ps2run.rc)
         endif()

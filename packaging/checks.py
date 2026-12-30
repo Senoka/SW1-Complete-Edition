@@ -6,7 +6,7 @@ import os
 import re
 import struct
 
-BINARY = {'.ico', '.png', '.jpg'}  # the pictures program/art/paint.py draws, and screenshots of the program
+BINARY = {'.png', '.jpg'}  # screenshots
 
 
 def tables():

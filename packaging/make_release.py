@@ -62,7 +62,7 @@ def compile_engine(llvm, kind, jobs):
     if kind == 'any':  # the translators and the unpacker run everywhere then
         files.update({name: name for name in ('eerecomp.exe', 'vurecomp.exe', 'chdunpack.exe')})
     for name in objects:
-        files['%s/host/%s.obj' % (kind, os.path.basename(name).replace('.cpp.obj', '').replace('.rc.obj', '_icon'))] = name
+        files['%s/host/%s.obj' % (kind, os.path.basename(name).replace('.cpp.obj', ''))] = name
     return {name: os.path.join(build, path) for name, path in files.items()}
 
 
@@ -92,10 +92,10 @@ def compile_program(version, folder):
     number = os.path.join(folder, 'version.cs')
     full = '.'.join((version.split('.') + ['0'] * 4)[:4])
     open(number, 'w').write('[assembly: System.Reflection.AssemblyVersion("%s")]\n[assembly: System.Reflection.AssemblyFileVersion("%s")]\n' % (full, full))
-    words = [os.path.join(net, 'csc.exe'), '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001', '/out:' + out, '/win32icon:art\\icon.ico', '/win32manifest:app.manifest', '/lib:' + os.path.join(net, 'WPF')]
+    words = [os.path.join(net, 'csc.exe'), '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001', '/out:' + out, '/win32manifest:app.manifest', '/lib:' + os.path.join(net, 'WPF')]
     words += ['/r:%s.dll' % n for n in ('PresentationFramework', 'PresentationCore', 'WindowsBase', 'System.Xaml', 'System.Windows.Forms', 'System.Core')]
-    words += ['/resource:%s,%s' % (n, os.path.basename(n)) for n in ('window.xaml', 'art\\scene.jpg', 'art\\seal.png', 'art\\petal.png')]
-    print(run(words + ['Program.cs', 'Window.cs', number], there).strip())
+    words += ['/resource:%s,%s' % (n, os.path.basename(n)) for n in ('window.xaml',)]  # no pictures: they come from the player's discs
+    print(run(words + ['Program.cs', 'Window.cs', 'Art.cs', number], there).strip())
     return out
 
 
