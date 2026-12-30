@@ -211,6 +211,7 @@ struct GraphicsSettings {
     int v_sync = 1;              // 0: pictures do not wait for the screen
     int buttons = 0;             // which controller's the game shows: 0 the one in use, 1 PlayStation, 2 Xbox (buttons.cpp)
     int invert_camera = 0;       // up on the right stick looks down (camera.cpp)
+    int horse_call = 0;          // L3 calls the player's horse (whistle.cpp)
     int right_stick = 0;         // the right stick moves the camera: 0 not at all (the game's own), 1 slowly, 2, 3 fast (camera.cpp)
     int fps_unlock = 0;          // more pictures than the game's 60 a second, as many as the screen shows (between.hpp)
     int soldier_detail = 0;      // 0: everybody in full; to 3: simpler far away (lighter.hpp)

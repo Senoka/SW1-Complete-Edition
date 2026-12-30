@@ -122,6 +122,7 @@ else()
         runtime/src/kernel.cpp
         runtime/src/hud_place.cpp
         runtime/src/camera.cpp
+        runtime/src/whistle.cpp
         runtime/src/effects.cpp
         runtime/src/lighter.cpp
         runtime/src/people.cpp

@@ -329,6 +329,20 @@ def turn_section():
     return place(at, assemble(at, code)) + [word(0x0014DBC0, j(at)), word(0x0014DBC4, NOP)]
 
 
+WHISTLE = 0x06006C00
+
+
+def whistle_section():
+    """HORSE CALL (runtime/whistle.cpp). System call 0xA9 before the step of a player (14D680, a0 the number, s0 the character: C0000000 of +264), 0xAA
+    before that of a horse (169EB0, a0 its record), which is left out when the horse has just been taken away."""
+    S0, SYSCALL = 16, 0x0000000C
+    and_ = lambda rd, rs, rt: rs << 21 | rt << 16 | rd << 11 | 0x24
+    player = [lw(V0, 0x264, S0), lui(V1, 0xC000), and_(V0, V0, V1), (beqz, V0, 'step'), NOP, addiu(V1, 0, 0xA9), SYSCALL, NOP, 'step', j(0x0014D680), NOP]
+    horse = [addiu(V1, 0, 0xAA), SYSCALL, NOP, (beqz, V0, 'step'), NOP, JR_RA, NOP, 'step', j(0x00169EB0), NOP]
+    return (place(WHISTLE, assemble(WHISTLE, player)) + place(WHISTLE + 0x40, assemble(WHISTLE + 0x40, horse)) +
+            [word(0x0014CE94, jal(WHISTLE)), word(0x00169E04, jal(WHISTLE + 0x40))])
+
+
 # The routines behind the wrappers whose place was guessed from the middle of what they had drawn; each wrapper names its mode twice, 16 bytes apart.
 HUD_PARTS = {0x000F141C: 1, 0x000F15CC: 2, 0x000F177C: 3, 0x000F1854: 4, 0x000F192C: 5, 0x000F1A04: 6, 0x000F1ADC: 7, 0x000F1BB4: 8}
 

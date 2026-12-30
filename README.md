@@ -18,6 +18,8 @@ translated to C++ on your PC and compiled there, from your own discs.
 
 ### [Download the newest version](../../releases/latest) (about 105 MB)
 
+What is new in each version: [changelog](CHANGELOG.md)
+
 Take the file that ends in **Windows-x64.zip**. Everything the setup needs is in it; it does not use the internet.
 
 1. Unpack the zip into a folder of its own (right-click it, **Extract All**).
@@ -62,6 +64,7 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **CENTER CAMERA:** L1 turns the camera behind you at any time.
 - **RIGHT STICK:** moves the camera around you, slow, normal or fast. Off as in the original.
 - **INVERT CAMERA:** push the right stick up to look down instead of up.
+- **HORSE CALL:** L3 calls your horse, hold it to get on. Not inside castles, as in the original.
 - **IMPORT:** on the title menu, brings in the saves you have from PCSX2 or a real PlayStation 2. See below.
 
 ## Your old saves

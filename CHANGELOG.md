@@ -1,0 +1,197 @@
+# Changelog
+
+What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
+
+## [1.2.9](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.2.9), 2026-12-30
+
+### New
+
+- **HORSE CALL** (OPTIONS > SETTINGS, off at first): press L3 (X on the keyboard) and your horse runs to you. Hold L3 and you also walk to it and get on. The horse of your saddle comes, else the one you rode last, else a plain, slower one. Inside castles nothing happens, because the original game allows no horses there.
+- **SETTINGS scrolls now**, so every row is easy to read.
+
+### Known
+
+- Not tested: HORSE CALL with a real controller and on steep hills, the bow on horseback, AMD and Intel graphics cards, really old PCs, more than 124 people in view, FPS UNLOCK on a real screen above 60 Hz.
+
+Quick saves (F5) of older versions do not load in this one.
+
+## [1.2.8](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.2.8), 2026-12-29
+
+### Fixed
+
+- **Aiming with the bow:** the right stick (RIGHT STICK in SETTINGS) no longer moves the view away from the aiming ring. You aim with the left stick, as in the original.
+- **CAMERA HEIGHT** no longer disturbs aiming either. Set high, it had pushed the ring out of the picture.
+
+### Changed
+
+- **Right stick camera: up now looks up, and down looks down.** Before, it was the other way round. If you liked that better, turn on the new **INVERT CAMERA** in OPTIONS > SETTINGS. The game's own setting for the bow camera is separate and stays as it is.
+
+Thanks to Sachi for the report and the video.
+
+### Known
+
+- Not tested: the bow on horseback, AMD and Intel graphics cards, really old PCs, more than 124 people in view, FPS UNLOCK on a real screen above 60 Hz.
+
+Quick saves (F5) of 1.2.7 still work, older ones do not.
+
+## [1.2.7](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.2.7), 2026-12-29
+
+### Fixed
+
+- **Quick Load (F8) works.** Before, every quick save was refused with "The newest quick save cannot be used". Now F5 saves and F8 puts you back exactly where you were.
+  - Quick saves made with 1.2.6 or older can't be loaded: they hold the old program and could freeze the game. The game now says so. Press F5 to make a new one. Saves on the memory card are not affected.
+- **Xbox buttons** no longer have pink, orange, blue or green specks from the PlayStation symbols.
+
+Thanks to the player who reported both. The same report named missing voices, speckled portraits and boxes in the middle of the screen: those were fixed in 1.2.3. If you still see one of them in this version, please tell us.
+
+### Known
+
+- Not tested: AMD and Intel graphics cards, really old PCs, riding, more than 124 people in view, FPS UNLOCK on a real screen above 60 Hz.
+
+Quick saves (F5) of older versions do not work in this one.
+
+## [1.2.6](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.2.6), 2026-12-28
+
+### Faster
+
+- **Big crowds take less time to draw.** The heaviest work for each soldier now runs as native PC code, more of the drawing is shared between processor cores, and soldiers' color tables are no longer loaded again and again. The battles themselves play exactly as before.
+
+Time for one picture in a crowd with 124 people in view (60 fps needs 16.7 ms or less):
+
+| | 1.2.5 | 1.2.6 |
+|---|---|---|
+| Fast processor cores | 19.4 ms | 13.9 ms |
+| Slow processor cores | 21.1 ms | 16.6 ms |
+| With effects (preset 3) | 17.2 ms | 13.7 ms |
+
+Measured on one PC with a GeForce RTX 5080, with TROOP DETAIL on ULTRA; "slow" means that PC's efficiency cores only. With a lower TROOP DETAIL the gain was smaller in our test (14.7 to 14.1 ms). Your numbers will differ.
+
+- **Less work for the graphics card** in crowds: from 1.4 to 0.3 ms a picture at 1x resolution, and from 2.7 to between 1.4 and 1.9 ms at 4x in most runs.
+
+### Known
+
+- The very first start after an update may be slow for a second when a battle begins. We saw this once and don't know the cause yet.
+- Not tested: AMD and Intel graphics cards, really old PCs, riding, more than 124 people in view, FPS UNLOCK on a real screen above 60 Hz.
+
+Quick saves (F5) of older versions do not work in this one.
+
+## [1.2.5](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.2.5), 2026-12-28
+
+### New
+
+- **IMPORT** on the title menu: brings in the saves you have from PCSX2 or a real PlayStation 2, of both games.
+  - It lists what it finds by itself: PCSX2's memory cards (folder cards too), USB drives, Downloads and the desktop. **OTHER FILE** lets you choose a file yourself.
+  - It reads whole memory cards (`.ps2`, `.bin`, `.mc2` and others), save folders, `.psu`, `.max`, `.xps`, `.sps` and `.psv`. Not CodeBreaker's `.cbs`, and only saves of the American games.
+  - A save of Xtreme Legends goes into the next free of the five places. Yours are never overwritten, and your card is backed up before anything is written.
+  - With a save of the first Samurai Warriors, the game asks whether to make a new Xtreme Legends save with its characters, weapons and items.
+  - How to get a save off a real console is in the [README](https://github.com/Senoka/SW1-Complete-Edition#your-old-saves).
+
+### Fixed
+
+- **FPS UNLOCK** now reaches the rate of your screen. In 1.2.4 every picture in between cost nearly as much as a whole one, so a PC could get slower with it instead of smoother. Now they cost very little. (GeForce RTX 5080, set to 144: a steady 144 in crowds, castles and with two players, the game at full speed.)
+- With a high **TROOP DISTANCE**, soldiers no longer hang in the air past the end of the land. To see them farther away, raise **VIEW DISTANCE** too.
+
+### Gone for now
+
+- **DLSS and FSR** (UPSCALING). In our tests they cost more time on the graphics card than they saved. The update removes their files, and the download is about a third smaller. **RESOLUTION** and **ANTI ALIASING** are still there.
+
+### Known
+
+- IMPORT was tested with memory cards and files on the PC, not yet with a save straight from a real console or with a real USB drive. If yours is not found or not read, please tell us.
+- FPS UNLOCK was not tested on a real screen above 60 Hz, while riding, or with AMD and Intel graphics cards.
+
+Quick saves (F5) of older versions do not work in this one.
+
+## [1.2.4](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.2.4), 2026-12-26
+
+### New
+
+- **RIGHT STICK** (OPTIONS, SETTINGS): the right stick moves the camera around you and up and down, slow, normal or fast. Off at first, as in the original.
+- **FPS UNLOCK** (OPTIONS, GRAPHICS): the game moves in 60 steps a second. On, it draws the pictures between those steps too, as many as your screen shows (75, 120, 144, 240). Speed, timing and fights stay exactly the same. A PC that cannot make them all makes fewer; the game itself comes first. Off at first. On a screen of 60 there is more only with V SYNC off.
+
+### Faster on the graphics card
+
+- Most of the picture is now drawn by the part of the graphics card made for triangles. In open battle that takes about a quarter to a half of the time it took before (GeForce RTX 5080: 1.6 to 0.4 ms a picture at the lowest resolution, 2.5 to 1.4 ms at the highest). Castles gain little. Slower cards should notice it most; if you have one, please tell us.
+- The setup prepares all of the new programs, so nothing has to be made while you play.
+- It needs about 250 MB more memory on the graphics card.
+- This is new and was tested on an NVIDIA card only. If something looks wrong since this version, close the game, write `card_drawing = off` as a line of its own into `recompdata\saves\keys.ini`, and the game draws as in 1.2.3. Please tell us, with the name of your graphics card.
+
+### Known
+
+- With FPS UNLOCK, a weapon that turns very far within one step can look thin for a single in-between picture. Colours and fades still change 60 times a second.
+- Riding was not tested with the two new settings, and FPS UNLOCK not on a real screen above 60 Hz.
+
+Quick saves (F5) of older versions do not work in this one.
+
+## [1.2.3](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.2.3), 2026-12-26
+
+### Fixed
+
+- **Battle display in widescreen:** boxes such as the enemy's life bar, the mission line and army messages could end up in the middle of the screen, most of all with HUD SIZE at 75 % or 50 %. Every part now stays at its own edge, at every size, also with two players.
+- **Heads of talking officers** no longer get wrong colours while they speak in battle.
+- **Names and health bars over people** are centred over them again.
+- **Lost voice lines:** now and then an officer's line stayed silent. The console's sound chip answered the game a moment too late, and the game took a voice that had just begun for one that was over. In our test 11 of 94 voices were lost before, none now.
+
+### Slower PCs
+
+- The help for slower PCs from 1.2.2 (soldiers far away are drawn simpler until the PC keeps up) now also steps in when the graphics card is what falls behind. Before, it only looked at the processor.
+- The log now says what made a slow moment slow: the game, the drawing, the graphics card, or waiting for the drive or Windows. If the game slows down for you or the sound stops for a moment, please send it: that is still being looked into.
+
+## [1.2.2](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.2.2), 2026-12-25
+
+### Faster
+
+- **Huge squads:** with SQUAD SIZE on HUGE, a crowd of more than a hundred soldiers could slow the whole game down. The soldiers' triangles are now made ready by several processor threads at once instead of one after the other. The same crowd on the test PC, without a speed limit: about 90 pictures a second, 68 before. Big battles and crowded castles gain too. (For processors with 6 threads or more.)
+- **A safety net for slower PCs:** when the PC still cannot keep up with a crowd, soldiers far away are drawn simpler by themselves until it can, instead of the game going into slow motion. This also happens with TROOP DETAIL on ULTRA. A PC that keeps up sees no difference. With only eight slow processor cores the same crowd now runs at 58 to 60 pictures a second, 21 to 36 before.
+
+## [1.2.1](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.2.1), 2026-12-24
+
+### Fixed
+
+- **Slowdown in crowded castles:** version 1.2 fixed the first seconds of Goemon Ishikawa's first stage, but a few steps on, with about a hundred guards in view, it still fell to around 50 pictures a second at the highest settings. It now stays at 60. One processor thread had too much to do; a second one now shares its work, also with DLSS and FSR.
+- **Big battles** gain from the same change, on slower processors too.
+
+If a battle is still slow on your PC, lower **TROOP DETAIL** on the first GRAPHICS page: HIGH and MEDIUM already help a lot.
+
+## [1.2](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.2), 2026-12-24
+
+This version is about speed, above all in castles, in big battles and on slower PCs.
+
+### Faster
+
+- **Castles:** guards behind walls were drawn in full although nobody could see them. They are left out until they come into view. At the start of Goemon Ishikawa's first stage a picture took 35 ms, now 10 (60 pictures a second need 16.7).
+- **Big battles:** more of the drawing is spread over the processor's cores.
+- **TROOP DETAIL**, new on the first GRAPHICS page: soldiers far away can be drawn simpler. ULTRA is the original look, and the start; MEDIUM is hard to tell from it, LOW is the fastest. The battles themselves stay exactly the same.
+- **Quicker start, no stutter from shaders:** all shaders are ready before the game begins. They come with the download, and the setup prepares them for your graphics card.
+- **Nothing is compiled while you play:** a few pieces of the game's code were still made ready during play, one of them with a pause of two seconds in a castle. All of it is now part of the setup.
+
+## [1.1.1](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.1.1), 2026-12-24
+
+### Fixed
+
+- The game compiles a few small pieces of its code while it runs. When two of them started in the same millisecond, one could take away the other's files, and that piece then ran slower for the rest of the session.
+
+## [1.1](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.1), 2026-12-24
+
+### New
+
+All of it is in the game's own **OPTIONS**, under **GRAPHICS**, and in RecompLauncher.
+
+- **UPSCALING: NVIDIA DLSS 4.5 or AMD FSR.** Draws battles as fine as your screen, without jagged edges, whatever RESOLUTION says. The gauges and texts stay as they are. DLSS needs a GeForce RTX card, FSR any card with Direct3D 12. Off at first.
+- **ANTI ALIASING:** FXAA or TAA, on the second page. It takes the place of SMOOTH EDGES.
+- **V SYNC** can be switched off.
+- **BUTTONS:** the game shows the buttons of an Xbox or a PlayStation controller. AUTO goes by the one you have plugged in.
+
+### Fixed
+
+- With Windows scaling above 100 % the game was drawn too small and then stretched by Windows, for example 1080p on a 4K screen at 200 %. It now uses every dot of the screen.
+
+### Good to know
+
+- Upscaling works in battles. It switches itself off when two players share the screen.
+- Tested on one PC with a GeForce RTX 5080. Reports from AMD, Intel and older RTX cards are very welcome.
+- The download is larger than before because of the files for DLSS and FSR.
+
+## [1.0](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.0), 2026-12-24
+
+The first release: Samurai Warriors and Xtreme Legends as one native Windows game, made on your PC from your own discs. Up to 224 soldiers on screen, squads of 10 or 20, 16:9 and up to 4K, a wider field of view, a higher camera, more view distance, 21 graphics effects, SKIP CASTLES, TURN LOCK off, and L1 to center the camera at any time.

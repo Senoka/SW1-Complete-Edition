@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <numbers>
 
+namespace ps2::whistle { void eye(std::uint32_t player, std::uint32_t camera); }  // whistle.cpp
 namespace ps2::camera {
 namespace {
 using u32 = std::uint32_t;
@@ -171,6 +172,7 @@ u32 begin(u32 cam, u32 player, u32 man) {
     for (u32 i = 0; i < 7; ++i) v.came[i] = ld32(cam + 4 * kTurns[i]);
     stick(v, index, s.right_stick, s.invert_camera != 0, own);
     for (u32 i = 0; i < 7; ++i) v.went[i] = ld32(cam + 4 * kTurns[i]);
+    whistle::eye(index, cam);
     const std::uint64_t frame = frame_count();
     const std::array<float, 3> now{ldf(cam), ldf(cam + 4u), ldf(cam + 8u)};
     v.cut = v.seen + 8 < frame || v.seen > frame || std::hypot(now[0] - v.last[0], now[1] - v.last[1], now[2] - v.last[2]) > 200.0f;

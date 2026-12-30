@@ -106,6 +106,14 @@
       "defaults": {"invert_camera": "0"}
     },
     {
+      "id": "horse_call",
+      "label": "Horse Call",
+      "group": "Game",
+      "help": "On: L3 calls your horse. Hold it to get on.",
+      "choices": [{"label": "Off", "set": {"horse_call": "0"}}, {"label": "On", "set": {"horse_call": "1"}}],
+      "defaults": {"horse_call": "0"}
+    },
+    {
       "id": "window",
       "label": "Window",
       "group": "Picture",

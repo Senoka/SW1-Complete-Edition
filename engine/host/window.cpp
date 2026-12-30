@@ -1882,6 +1882,7 @@ void save_game_menu_settings() {
     save("fps_unlock", had.fps_unlock, now.fps_unlock, g_keys.fps_unlock);
     save("buttons", had.buttons, now.buttons, g_keys.buttons);
     save("invert_camera", had.invert_camera, now.invert_camera, g_keys.invert_camera);
+    save("horse_call", had.horse_call, now.horse_call, g_keys.horse_call);
     save("right_stick", had.right_stick, now.right_stick, g_keys.right_stick);
     save("soldier_detail", had.soldier_detail, now.soldier_detail, g_keys.soldier_detail);
     if (const bool on = ps2::widescreen_wanted(); on != wide) {
@@ -2300,6 +2301,7 @@ bool open_window(bool fullscreen) {
         if (g_keys.fps_unlock > 0) s.fps_unlock = 1;
         if (g_keys.buttons > 0) s.buttons = g_keys.buttons;
         if (g_keys.invert_camera > 0) s.invert_camera = 1;
+        if (g_keys.horse_call > 0) s.horse_call = 1;
         if (g_keys.right_stick > 0) s.right_stick = g_keys.right_stick;
         if (g_keys.card_drawing == 0) {
             std::fprintf(stderr, "[card] off: keys.ini\n");

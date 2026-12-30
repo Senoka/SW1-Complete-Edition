@@ -352,6 +352,13 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
             else config.invert_camera = n;
             continue;
         }
+        if (name == "horsecall") {
+            const std::string v = squash(value);
+            const int n = v == "off" || v == "0" ? 0 : v == "on" || v == "1" ? 1 : -1;
+            if (n < 0) bad("horse_call is on or off: ignored");
+            else config.horse_call = n;
+            continue;
+        }
         if (name == "rightstick") {
             const std::string v = squash(value);
             const int n = v == "off" ? 0 : v == "slow" ? 1 : v == "normal" || v == "on" ? 2 : v == "fast" ? 3 : v.size() == 1 && v[0] >= '0' && v[0] <= '3' ? v[0] - '0' : -1;

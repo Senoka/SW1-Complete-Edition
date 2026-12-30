@@ -78,6 +78,7 @@ section('Battle\\Scene of battle 129', graphics_code.scene_section())
 section('Display\\Camera', graphics_code.camera_section())
 section('Battle\\People behind walls', graphics_code.hidden_section())
 section('Battle\\Turn lock', graphics_code.turn_section())
+section('Battle\\Horse call', graphics_code.whistle_section())
 # routines reached only through a table: the translator has to be told
 entries = os.path.join(W, 'setup/entries.txt')
 known = open(entries).read().split() if os.path.exists(entries) else []

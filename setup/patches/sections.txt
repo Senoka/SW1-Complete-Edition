@@ -12,6 +12,7 @@ Battle\Scene of battle 129
 Display\Camera
 Battle\People behind walls
 Battle\Turn lock
+Battle\Horse call
 Battle\224 people in a battle
 Battle\Characters on screen
 Battle\Squad size

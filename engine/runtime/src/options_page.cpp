@@ -47,7 +47,7 @@ enum Kind { kMainDraw, kMainInput, kPageDraw, kPageInput };
 enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kDetail, kResolution, kVSync, kUnlock, kWide, kHud, kButtons, kDefault, kDone, kRows };
 // Both pages have more rows than fit, so they show kShown of them around the chosen one.
 constexpr int kPresetRow = 0, kFirstEffect = 1, kEffectsDefault = kFirstEffect + effects::kCount, kEffectsDone = kEffectsDefault + 1, kEffectsRows = kEffectsDone + 1, kShown = 9;
-constexpr u32 kEffectsRow = kRow + 4u, kEffectsTop = kRow + 8u, kOnOurs = kRow + 0xCu, kTop = kRow + 0x10u, kImportRow = kRow + 0x14u, kImportTop = kRow + 0x18u;  // kOnOurs: which of our rows of SETTINGS is the chosen one, from 1; 0 none
+constexpr u32 kEffectsRow = kRow + 4u, kEffectsTop = kRow + 8u, kOnOurs = kRow + 0xCu, kTop = kRow + 0x10u, kImportRow = kRow + 0x14u, kImportTop = kRow + 0x18u, kSettingsTop = kRow + 0x1Cu;  // kOnOurs: which of our rows of SETTINGS is the chosen one, from 1; 0 none
 
 // The IMPORT page is page 18 too, when Options was opened by IMPORT on the title menu. Words the game's code knows as well (tools/graphics_code.py, import_section):
 constexpr u32 kImport = 0x08AEFF20u, kBackFromImport = kImport + 4u, kCopied = kImport + 8u;  // kImport: 1 wanted, 2 open
@@ -312,10 +312,10 @@ constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIEL
                                         "PRESET", "SHADOWS", "LIGHTING", "METAL", "SKIN AND HAIR", "SUN HEIGHT", "SOFT SHADE", "SUN SHAFTS", "CLOUD SHADOWS", "GLOW", "DEPTH OF FIELD", "MIST", "WET GROUND", "WEATHER",
                                         "MOTION BLUR", "COLORS", "BRIGHTNESS", "ANTI ALIASING", "SHARPNESS", "VIGNETTE", "FILM GRAIN", "LENS FRINGE",
                                         // our rows of the SETTINGS page
-                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK", "INVERT CAMERA",
+                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK", "INVERT CAMERA", "HORSE CALL",
                                         // the IMPORT page
                                         "OTHER FILE"};
-constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 5, kLabelFile = kLabelOurs + kOurs;
+constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 6, kLabelFile = kLabelOurs + kOurs;
 static_assert(std::size(kLabels) == kLabelFile + 1);
 constexpr std::string_view kWords[] = {"NORMAL", "LARGE", "HUGE", "MEDIUM", "SMALL", "OFF", "ON", "LOW", "HIGH", "ULTRA", "PETALS", "LEAVES", "DUST", "FIREFLIES", "RAIN", "SNOW",
                                        "VIVID", "WARM", "COLD", "FILM", "PAINTED", "MONO", "FXAA", "TAA", "AUTO", "PS", "XBOX", "SLOW", "FAST"};
@@ -819,18 +819,19 @@ u32 draw_effects(u32 s) {
     return list.end();
 }
 
-// The game's SETTINGS page with five rows more between its last one and DONE: its labels (pictures 9 to 15) and the five difficulties
-// (31 to 35 chosen, 46 to 50 not), drawn as 6C0170 does, only closer together. Its own cursor is s + 520.
+// The game's SETTINGS page with six rows more between its last one and DONE: its labels (pictures 9 to 15) and the five difficulties
+// (31 to 35 chosen, 46 to 50 not), drawn as 6C0170 does. It scrolls as our pages do. Its own cursor is s + 520.
 constexpr u32 kSettingsRow = 0x520u;
 constexpr int kLastSetting = 5, kSettingsDone = 6;
 GraphicsSettings g_before;  // as the page was opened: triangle takes the changes back
-int GraphicsSettings::*const kOurSettings[kOurs] = {&GraphicsSettings::skip_castles, &GraphicsSettings::turn_lock, &GraphicsSettings::center_camera, &GraphicsSettings::right_stick, &GraphicsSettings::invert_camera};
-constexpr int kOurLast[kOurs] = {1, 1, 1, 3, 1};  // their last choice
+int GraphicsSettings::*const kOurSettings[kOurs] = {&GraphicsSettings::skip_castles, &GraphicsSettings::turn_lock, &GraphicsSettings::center_camera, &GraphicsSettings::right_stick, &GraphicsSettings::invert_camera, &GraphicsSettings::horse_call};
+constexpr int kOurLast[kOurs] = {1, 1, 1, 3, 1, 1};  // their last choice
 constexpr const char *kOurTexts[kOurs][2] = {{"Stages go on inside the castle, as in the original game.", "A stage is won once its battlefield is. No castle after it."},
                                              {"Your attacks go where you point the stick.", "Attacks keep their direction, as in the original game."},
                                              {"L1 centers only while you stand, as in the original.", "L1 turns the camera behind you, whatever you do."},
                                              {"The right stick does nothing, as in the original game.", "The right stick moves the camera around you."},
-                                             {"Push the right stick up to look up.", "Push the right stick up to look down."}};
+                                             {"Push the right stick up to look up.", "Push the right stick up to look down."},
+                                             {"L3 does nothing, as in the original game.", "L3 calls your horse. Hold it to get on."}};
 void take_back() {
     GraphicsSettings now = graphics_settings();
     for (const auto member : kOurSettings) now.*member = g_before.*member;
@@ -850,15 +851,17 @@ u32 draw_settings(u32 s) {
     constexpr int kDoneRow = kSettingsDone + kOurs;
     const int cursor = static_cast<int>(ld32(s + kSettingsRow)), chosen = ours ? kLastSetting + ours : cursor == kSettingsDone ? kDoneRow : cursor;
     const Fade f = fade_of(s, 478);
-    for (int i = 0; i <= kDoneRow; ++i) {
-        const int y = 76 + 23 * i + (i == kDoneRow ? 3 : 0), x = std::min(30, f.start - 40 * i);  // 478 at the end: the last row has to come in too
+    show_row(kSettingsTop, chosen, kDoneRow + 1);
+    const int top = top_of(kSettingsTop, kDoneRow + 1);
+    for (int at = 0; at < kShown; ++at) {
+        const int i = top + at, y = shown_y(at), x = std::min(30, f.start - 48 * at);
         if (i == kDoneRow) list.bar_colour(3);
-        if (f.settled) list.bar(-0xC2, y, i, i == chosen);
+        if (f.settled) list.bar(-0xC2, y, at, i == chosen);
         if (i > kLastSetting && i < kDoneRow) {
             const int n = i - kLastSetting - 1;
             const bool on = now.*kOurSettings[n] != 0;
             list.picture(kArt, label_picture(kLabelOurs + n, i == chosen), x, y, f.label);
-            list.line(y + 25, f.all);
+            list.line(y + 29, f.all);
             if (kOurLast[n] > 1) {
                 draw_choices(list, {kOff, kSlow, kNormal, kFast}, now.*kOurSettings[n], y, f.all);
                 continue;
@@ -869,14 +872,15 @@ u32 draw_settings(u32 s) {
         }
         list.picture(archive, 9 + (i == kDoneRow ? kSettingsDone : i), x, y, f.label, i == chosen ? 128 : 56);
         if (i) continue;
-        list.line(y + 25, f.all);
+        list.line(y + 29, f.all);
         static constexpr int kWidths[5] = {0x50, 0x40, 0x58, 0x40, 0x48};
-        for (int n = 0, at = 0xF2; n < 5; at += kWidths[n++]) list.picture(archive, (n == static_cast<int>(ld8(0x00501321u)) ? 0x1F : 0x2E) + n, at, y + 2, f.all);
+        for (int n = 0, across = 0xF2; n < 5; across += kWidths[n++]) list.picture(archive, (n == static_cast<int>(ld8(0x00501321u)) ? 0x1F : 0x2E) + n, across, y + 2, f.all);
     }
     list.bar_colour(0);
     if (ours) {
         std::string text = kOurTexts[ours - 1][now.*kOurSettings[ours - 1] != 0];
         if (const std::size_t at = text.find("L1"); at != std::string::npos && effects::xbox_buttons()) text.replace(at, 2, "LB");
+        if (const std::size_t at = text.find("L3"); at != std::string::npos && effects::xbox_buttons()) text.replace(at, 2, "LS");
         explain(list, text, nullptr, f.all);
     }
     return list.end();
