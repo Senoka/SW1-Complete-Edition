@@ -219,7 +219,7 @@ def scene_section():
     return [word(table + 8 * (first + 129), 308972), word(repairs + 4 * 129, 0xF75)]
 
 
-IMPORT, WORDS = 0x06008000, 0x08AEFF20   # WORDS: +0 the IMPORT page is wanted (1) or open (2)   +4 back from it   +8 what was copied: 1 a save of XL, 2 of the first game   +10 the glow of the five rows
+IMPORT, WORDS = 0x06008000, 0x08AEFF20   # WORDS: +0 the IMPORT page is wanted (1) or open (2)   +4 back from it   +8 what was copied: 1 a save of XL, 2 of the first game   +10 the glow of the six rows
 
 
 def import_section():
@@ -234,8 +234,13 @@ def import_section():
     A1, S0, S3, S4, HIGH, GP = 5, 16, 19, 20, WORDS + 0x8000 >> 16, 28
     PROGRESS, SIZE, ASIDE, HEAD = 0x004FF7D0, 0x1C670, 0x06040000, 0x06060000   # (the last: free in every saved state)
     at = lambda n: WORDS + n & 0xFFFF
-    choose = [addiu(V0, 0, 4), (bne, V1, V0, 'other'), addiu(S0, 0, 0xA), lui(AT, HIGH), addiu(V0, 0, 1), sw(V0, at(0), AT), addiu(S0, 0, 9), 'other', j(0x001C4460), NOP]
-    picture = [addiu(AT, 0, 4), (bne, S3, AT, 'same'), NOP, addiu(A1, A1, 6), 'same', j(0x00268BB0), NOP]
+    # EXIT, the row after it (runtime/title_page.cpp): system call 0xAC ends the program while the menu gets dark, on its way to ARCHIVES, which it never reaches
+    choose = [addiu(V0, 0, 4), (bne, V1, V0, 'exit'), addiu(S0, 0, 0xA), lui(AT, HIGH), addiu(V0, 0, 1), sw(V0, at(0), AT), (j, 'other'), addiu(S0, 0, 9),
+              'exit', addiu(V0, 0, 5), (bne, V1, V0, 'other'), NOP, addiu(V1, 0, 0xAC), 0x0000000C, NOP, 'other', j(0x001C4460), NOP]
+    # the pictures of EXIT: 0xAB says where they are (13 would be the chosen one, 25 the other)
+    picture = [addiu(AT, 0, 5), (bne, S3, AT, 'import'), NOP, addiu(V1, 0, 0xAB), 0x0000000C, NOP, (bne, V0, 0, 'there'), NOP, JR_RA, NOP,
+               'there', addu(A0, V0, 0), slti(A1, A1, 20), j(0x00268BB0), i_type(14, A1, A1, 1),
+               'import', addiu(AT, 0, 4), (bne, S3, AT, 'same'), NOP, addiu(A1, A1, 6), 'same', j(0x00268BB0), NOP]
     back = [lui(AT, HIGH), lw(V0, at(4), AT), (beqz, V0, 'no'), NOP, sw(0, at(4), AT), addiu(V0, 0, 4), j(0x001C35B0), sw(V0, 0xBC, S4),
             'no', addiu(V0, 0, 9), (bne, S3, V0, 'other'), NOP, j(0x001C356C), NOP, 'other', j(0x001C3578), NOP]
     leave = [addiu(SP, SP, -0x10), sd(RA, 0, SP), jal(0x006BB080), NOP, lui(AT, HIGH), lw(V1, at(8), AT), (beqz, V1, 'done'), NOP, addiu(V0, 0, 0xC),
@@ -262,16 +267,16 @@ def import_section():
         words = assemble(IMPORT + 0x100 * n, code)
         assert len(words) <= 0x40
         out += place(IMPORT + 0x100 * n, words)
-    # five rows instead of four, a little closer together and from ten dots higher: up and down (a number divided by 5: what is left), the rows, the glow behind the chosen one
-    div, mfhi_v0, S5, S2, STEP = lambda rs, rt: rs << 21 | rt << 16 | 0x1A, 0x00001010, 21, 18, 0x1F
+    # six rows instead of four, closer together and from higher: up and down (a number divided by 6: what is left), the rows, the glow behind the chosen one
+    div, mfhi_v0, S5, S2, STEP = lambda rs, rt: rs << 21 | rt << 16 | 0x1A, 0x00001010, 21, 18, 0x19
     b = lambda here, to: 0x10000000 | (to - here - 4 >> 2) & 0xFFFF
-    turn = lambda by: [lw(V0, 0xBC, S5), addiu(V1, 0, 5), addiu(V0, V0, by), div(V0, V1), NOP, NOP, mfhi_v0]
-    out += place(0x001C4354, turn(4) + [b(0x001C4370, 0x001C4398), sw(V0, 0xBC, S5)]) + place(0x001C4378, turn(1) + [sw(V0, 0xBC, S5)])
+    turn = lambda by: [lw(V0, 0xBC, S5), addiu(V1, 0, 6), addiu(V0, V0, by), div(V0, V1), NOP, NOP, mfhi_v0]
+    out += place(0x001C4354, turn(5) + [b(0x001C4370, 0x001C4398), sw(V0, 0xBC, S5)]) + place(0x001C4378, turn(1) + [sw(V0, 0xBC, S5)])
     out += [word(0x001C4458, j(IMPORT)), word(0x001C4DD4, jal(IMPORT + 0x100)), word(0x001C4E18, jal(IMPORT + 0x100))] + place(0x001C3560, [j(IMPORT + 0x200), 0xAE800014])
     out += [word(0x001FF7C8, jal(IMPORT + 0x300)), word(0x001FF660, jal(IMPORT + 0x400))]
-    out += [word(0x001C4E24, slti(V0, S3, 5)), word(0x001C4E28, addiu(S2, S2, STEP)), word(0x001C4E30, addiu(17, 17, STEP))]
-    out += [word(0x001C4D90, addiu(S2, 0, 0xE6)), word(0x001C4D94, addiu(17, 0, 0xEC)), word(0x001C5DF0, addiu(17, 0, 0xD2)), word(0x001C5DF4, addiu(S0, 0, 0x128))]
-    out += [word(0x001C5DE8, lui(S2, HIGH)), word(0x001C5FA4, slti(V1, S4, 5)), word(0x001C5FA8, addiu(17, 17, STEP)), word(0x001C5FB0, addiu(S0, S0, STEP))]
+    out += [word(0x001C4E24, slti(V0, S3, 6)), word(0x001C4E28, addiu(S2, S2, STEP)), word(0x001C4E30, addiu(17, 17, STEP))]
+    out += [word(0x001C4D90, addiu(S2, 0, 0xDC)), word(0x001C4D94, addiu(17, 0, 0xE2)), word(0x001C5DF0, addiu(17, 0, 0xC8)), word(0x001C5DF4, addiu(S0, 0, 0x11E))]
+    out += [word(0x001C5DE8, lui(S2, HIGH)), word(0x001C5FA4, slti(V1, S4, 6)), word(0x001C5FA8, addiu(17, 17, STEP)), word(0x001C5FB0, addiu(S0, S0, STEP))]
     out += [word(a, lw(V0, at(0x10), S2)) for a in (0x001C5E1C, 0x001C5E48, 0x001C5E68)] + [word(a, sw(V0, at(0x10), S2)) for a in (0x001C5E34, 0x001C5E3C, 0x001C5E60)]
     return out
 

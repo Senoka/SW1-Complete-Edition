@@ -2,6 +2,20 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3.9](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.9), 2026-12-31
+
+### Added
+
+- **EXIT** on the title menu, under IMPORT: closes the game. The word is made from the game's own letters.
+
+### Fixed
+
+- After switching rows very quickly on the title menu, OPTIONS > SETTINGS could open with BATTLE chosen instead of DIFFICULTY (1.3.8).
+
+### Good to know
+
+- Quick saves (F5) from older versions can't be loaded. Saves on the memory card are not affected.
+
 ## [1.3.8](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.8), 2026-12-31
 
 ### Added

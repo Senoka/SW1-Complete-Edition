@@ -62,6 +62,7 @@
 #include <vector>
 #endif
 
+namespace ps2::title_page { void frame(); }    // title_page.cpp
 namespace ps2::options_page { void frame(); }  // options_page.cpp
 
 namespace ps2 {
@@ -496,6 +497,7 @@ void apply_patches(bool boot) {
     apply_graphics(boot);
     if (has_graphics_settings()) {
         options_page::frame();
+        title_page::frame();
         watch_game_speed();
         pace_log::frame(frame_count());
     }

@@ -53,6 +53,7 @@ L1/R1 (LB/RB) go from one page to the next:
   keeps its speed. A PC that cannot make them all makes fewer, and one with no room for any stays at 60 by itself. A screen of 60
   shows more only without V SYNC.
 - **FPS COUNTER:** shows the pictures you really get a second, in battle also the speed of the game.
+- **EXIT** on the title menu closes the game.
 - **V SYNC** on or off, and **ANTI ALIASING** (FXAA or TAA, under EFFECTS).
 - **BUTTONS:** the game shows the buttons of an Xbox or a PlayStation controller, by itself the one you use.
 - **Effects:** 21 of them, under EFFECTS: shadows, lighting, metal, skin and hair, sun shafts, glow, depth of field, weather and more. All off

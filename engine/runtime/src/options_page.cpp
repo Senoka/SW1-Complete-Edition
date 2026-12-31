@@ -49,7 +49,7 @@ enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kDetail, kShadowFar,
 // Some pages have more rows than fit: kShown of them are shown, around the chosen one.
 constexpr int kPresetRow = 0, kFirstEffect = 1, kEffectsDefault = kFirstEffect + effects::kCount, kShown = 9;
 constexpr u32 kOnOurs = kRow + 0xCu, kImportRow = kRow + 0x14u, kImportTop = kRow + 0x18u;  // kOnOurs: which of our names on SETTINGS is the chosen one, from 1; 0 none
-constexpr u32 kGroupAt = kRow + 0x30u, kReturn = kRow + 0x38u, kCursors = kRow + 0x40u;  // the groups of our two pages; the name on SETTINGS to go back to; of each group the chosen row and the first one shown
+constexpr u32 kGroupAt = kRow - 0x100u, kReturn = kGroupAt + 0x8u, kCursors = kGroupAt + 0x10u;  // the groups of our two pages; the name on SETTINGS to go back to; of each group the chosen row and the first one shown
 
 // The IMPORT page is page 18 too, when Options was opened by IMPORT on the title menu. Words the game's code knows as well (tools/graphics_code.py, import_section):
 constexpr u32 kImport = 0x08AEFF20u, kBackFromImport = kImport + 4u, kCopied = kImport + 8u;  // kImport: 1 wanted, 2 open
