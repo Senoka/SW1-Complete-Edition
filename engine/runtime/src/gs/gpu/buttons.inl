@@ -101,6 +101,19 @@ const std::uint8_t *buttons_upload(const std::uint8_t *bytes, std::size_t size) 
     return buttons_made(g_buttons_shown != 0);
 }
 
+// The letters of the game's texts, sent once as it starts: kept for FPS COUNTER (host/counter.inl, on the window's thread; they never change once they are there).
+std::vector<std::uint8_t> g_letters;
+std::atomic<bool> g_letters_there{false};
+void letters_seen(const std::uint8_t *bytes, std::size_t size) {
+    constexpr std::size_t kBytes = 256 * 240 / 2;
+    if (g_letters_there.load(std::memory_order_relaxed) || size < kBytes || g_image.done) return;
+    std::uint32_t sum = 0;
+    for (std::size_t i = 0; i < kBytes; ++i) sum += bytes[i];
+    if (sum != 1463320u) return;  // another picture of that size
+    g_letters.assign(bytes, bytes + kBytes);
+    g_letters_there.store(true, std::memory_order_release);
+}
+
 // Once a picture: the setting or the controller has changed, so the sheet goes in anew.
 void buttons_refresh() {
     if (g_buttons_sheet.empty() || g_buttons_shown == static_cast<int>(ps2::effects::xbox_buttons()) || g_image.active) return;

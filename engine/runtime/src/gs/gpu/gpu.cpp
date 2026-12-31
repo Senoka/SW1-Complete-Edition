@@ -163,6 +163,7 @@ void walls_after_submit();                          // hidden.inl
 extern bool g_walls_open;
 const std::uint8_t *buttons_upload(const std::uint8_t *bytes, std::size_t size);  // buttons.inl
 const std::uint8_t *buttons_table(const std::uint8_t *bytes, std::size_t size);
+void letters_seen(const std::uint8_t *bytes, std::size_t size);
 void buttons_refresh();
 extern int g_buttons_shown;
 // The draw program with mipmap levels (HAS_MIP = true in gs.wgsl) takes as long to translate as all the others together on FXC, so it is built
@@ -3798,6 +3799,7 @@ void submit(WGPUTextureView present_view);
 
 std::uint64_t queue_upload(const std::uint8_t *bytes, std::size_t size, std::uint32_t lead_bits) {
     if (g_image.dbp == 0x35A0u && g_image.dpsm == PSMT4) [[unlikely]] bytes = buttons_upload(bytes, size);
+    if (g_image.dpsm == PSMT4 && g_image.rrw == 256 && g_image.total == 256 * 240) [[unlikely]] letters_seen(bytes, size);
     if (g_image.dbp == 0x3F02u && g_image.dpsm == PSMCT32) [[unlikely]] bytes = buttons_table(bytes, size);
     Image &im = g_image;
     const std::uint64_t bits = static_cast<std::uint64_t>(size) * 8;
@@ -7434,6 +7436,7 @@ void apply_pending_scale() {
 namespace {
 #include "buttons.inl"
 }  // namespace
+const std::uint8_t *game_letters() { return g_letters_there.load(std::memory_order_acquire) ? g_letters.data() : nullptr; }
 
 // A picture the game has not changed since the last present (nothing drawn, uploaded or copied, the same read circuits, the same
 // window and picture look) is not handed to the screen again: the screen already shows it. PS2_PRESENT_SKIP=1 turns this on, 0 off.

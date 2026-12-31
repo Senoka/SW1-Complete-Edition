@@ -44,7 +44,7 @@ constexpr u32 kDrawSettings = 0x006C0170u, kInputSettings = 0x006BBD40u;  // the
 constexpr int kSettingsPage = 1, kPage = 18, kEffectsPage = 19, kMainRow = 6;  // our pages; our line on the first page
 
 enum Kind { kMainDraw, kMainInput, kPageDraw, kPageInput };
-enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kDetail, kShadowFar, kResolution, kFilter, kVSync, kUnlock, kWide, kHud, kButtons, kRenderer, kExclusive, kDefault, kDone, kRows };
+enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kDetail, kShadowFar, kResolution, kFilter, kVSync, kUnlock, kCounter, kWide, kHud, kButtons, kRenderer, kExclusive, kDefault, kDone, kRows };
 // Both pages have more rows than fit, so they show kShown of them around the chosen one.
 constexpr int kPresetRow = 0, kFirstEffect = 1, kEffectsDefault = kFirstEffect + effects::kCount, kEffectsDone = kEffectsDefault + 1, kEffectsRows = kEffectsDone + 1, kShown = 9;
 constexpr u32 kEffectsRow = kRow + 4u, kEffectsTop = kRow + 8u, kOnOurs = kRow + 0xCu, kTop = kRow + 0x10u, kImportRow = kRow + 0x14u, kImportTop = kRow + 0x18u, kSettingsTop = kRow + 0x1Cu;  // kOnOurs: which of our rows of SETTINGS is the chosen one, from 1; 0 none
@@ -307,7 +307,7 @@ Picture finish(const Picture &word, Style style) {
 }
 
 // ---- the page's own archive, in the game's format
-constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIELD OF VIEW", "CAMERA HEIGHT", "SOLDIERS", "SQUAD SIZE", "TROOP DETAIL", "SHADOW REACH", "RESOLUTION", "TEXTURE FILTER", "V SYNC", "FPS UNLOCK", "WIDESCREEN", "HUD SIZE", "BUTTONS", "RENDERER", "EXCLUSIVE", "DEFAULT", "DONE", "GRAPHICS",
+constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIELD OF VIEW", "CAMERA HEIGHT", "SOLDIERS", "SQUAD SIZE", "TROOP DETAIL", "SHADOW REACH", "RESOLUTION", "TEXTURE FILTER", "V SYNC", "FPS UNLOCK", "FPS COUNTER", "WIDESCREEN", "HUD SIZE", "BUTTONS", "RENDERER", "EXCLUSIVE", "DEFAULT", "DONE", "GRAPHICS",
                                         // the second page, in the order of effects::Effect
                                         "PRESET", "SHADOWS", "LIGHTING", "METAL", "SKIN AND HAIR", "SUN HEIGHT", "SOFT SHADE", "SUN SHAFTS", "CLOUD SHADOWS", "GLOW", "DEPTH OF FIELD", "MIST", "WET GROUND", "WEATHER",
                                         "MOTION BLUR", "COLORS", "BRIGHTNESS", "ANTI ALIASING", "SHARPNESS", "VIGNETTE", "FILM GRAIN", "LENS FRINGE",
@@ -554,6 +554,12 @@ bool change(int row, int step) {
         s.fps_unlock = kUnlocks[next];
         break;
     }
+    case kCounter: {
+        const int next = move(s.fps_counter, 1);
+        if (next == s.fps_counter) return false;
+        s.fps_counter = next;
+        break;
+    }
     case kShadowFar: {
         const int next = move(s.shadow_distance, 2);
         if (next == s.shadow_distance) return false;
@@ -643,6 +649,7 @@ std::string text_of(int row) {
         else std::snprintf(b, sizeof b, "Up to %d pictures a second, at the game's own speed.", most);
         break;
     }
+    case kCounter: return "The pictures you really get a second. In battle also the game's speed.";
     case kShadowFar: return effects::get()[effects::kShadows] ? "How far away shadows are drawn." : "How far shadows reach. Needs SHADOWS on the next page.";
     case kFilter: return "Clear ground in the distance. Off as in the original game.";
     case kExclusive: return "Full screen (F11) sets the monitor for the game. From the next F11.";
@@ -801,6 +808,7 @@ u32 draw_page(u32 s) {
             break;
         case kVSync: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.v_sync); break;
         case kUnlock: draw_choices(list, {kOff, kLow, kMedium, kHigh}, unlock_choice(now), y, f.all); break;
+        case kCounter: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.fps_counter); break;
         case kShadowFar: words(y, {{kNormal, 0x11C}, {kLarge, 0x18E}, {kHuge, 0x1F2}}, now.shadow_distance); break;
         case kFilter: draw_choices(list, {kOff, kLow, kMedium, kHigh, kUltra}, now.texture_filter, y, f.all); break;
         case kExclusive: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.exclusive); break;
@@ -1056,7 +1064,7 @@ u32 input_page(u32 s) {
         GraphicsSettings first;
         const GraphicsSettings now = graphics_settings();
         for (const auto member : kOurSettings) first.*member = now.*member;  // (those are on another page)
-        first.v_sync = now.v_sync, first.fps_unlock = now.fps_unlock, first.buttons = now.buttons, first.renderer = now.renderer, first.exclusive = now.exclusive;  // (and those are about the PC)
+        first.v_sync = now.v_sync, first.fps_unlock = now.fps_unlock, first.fps_counter = now.fps_counter, first.buttons = now.buttons, first.renderer = now.renderer, first.exclusive = now.exclusive;  // (and those are about the PC)
         set_graphics_settings(first);
         list.sound(1);
     }

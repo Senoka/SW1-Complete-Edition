@@ -38,6 +38,7 @@ PICTURE = [
     ('Exclusive Full Screen', 'exclusive', STEPS[1], 'On: full screen sets the monitor itself, to the highest rate that suits the game.', None),
     ('V-Sync', 'v_sync', [('On', 'on'), ('Off', 'off')], 'On: no torn pictures. Off: a little quicker.', None),
     ('FPS Unlock', 'fps_unlock', [('Off', 0), ('120', 120), ('180', 180), ('As many as your screen shows', 1)], 'More pictures than the game\'s own 60 a second. The game keeps its speed.', None),
+    ('FPS Counter', 'fps_counter', STEPS[1], 'On: the pictures you really get a second are on the screen, in battle also the game\'s speed.', None),
     ('Renderer', 'renderer', [('DirectX', 0), ('Vulkan', 1)], 'If the game runs badly or does not start, try the other one.', None),
     ('Buttons', 'buttons', [('The controller you use', 'auto'), ('PlayStation', 'playstation'), ('Xbox', 'xbox')], 'Which controller\'s buttons the game shows.', None),
     ('Field of View', 'field_of_view', [('Original', 30)] + [('%d degrees' % n, v) for n, v in ((61, 34), (67, 38), (74, 44), (81, 48), (88, 54), (95, 60))], 'How wide you see in battle, from side to side in 16:9. The original is 54 degrees.', None),

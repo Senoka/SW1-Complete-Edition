@@ -51,6 +51,7 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **FPS UNLOCK:** the game moves in 60 steps a second. On: it draws the pictures between them too, as many as your screen shows (75, 120, 144, 240). Everything
   keeps its speed. A PC that cannot make them all makes fewer, and one with no room for any stays at 60 by itself. A screen of 60
   shows more only without V SYNC.
+- **FPS COUNTER:** shows the pictures you really get a second, in battle also the speed of the game.
 - **V SYNC** on or off, and **ANTI ALIASING** (FXAA or TAA, on the second page).
 - **BUTTONS:** the game shows the buttons of an Xbox or a PlayStation controller, by itself the one you use.
 - **Effects:** 21 of them on a second page (L1 or R1, LB or RB): shadows, lighting, metal, skin and hair, sun shafts, glow, depth of field, weather and more. All off

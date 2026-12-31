@@ -14,4 +14,7 @@ void set_overlay(const std::uint32_t *rgba, std::uint32_t width, std::uint32_t h
 // sends no new pictures. False when there is no window surface or no picture yet.
 bool present_again();
 
+// The game's own letters: 256 x 240 dots of 4 bits, a letter in each 16 x 20 of them, from the space on in the order of ASCII. nullptr until the game has sent them.
+const std::uint8_t *game_letters();
+
 }  // namespace ps2::gs::gpu

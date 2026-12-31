@@ -245,6 +245,14 @@
       "defaults": {"fps_unlock": "0"}
     },
     {
+      "id": "fps_counter",
+      "label": "FPS Counter",
+      "group": "Picture",
+      "help": "On: the pictures you really get a second are on the screen, in battle also the game's speed.",
+      "choices": [{"label": "Off", "set": {"fps_counter": "0"}}, {"label": "On", "set": {"fps_counter": "1"}}],
+      "defaults": {"fps_counter": "0"}
+    },
+    {
       "id": "renderer",
       "label": "Renderer",
       "group": "Picture",

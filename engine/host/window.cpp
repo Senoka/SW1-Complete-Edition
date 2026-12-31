@@ -1180,10 +1180,16 @@ void window_pixels(int &w, int &h) {
     else SDL_GetWindowSizeInPixels(g_window, &w, &h);
 }
 
+#ifdef PS2_GPU
+#include "counter.inl"
+#else
+std::string g_counter_text;
+#endif
+
 // Makes the panel (the menu, or the note after it) for the window's size and hands it to the one who draws (or takes it away).
 void menu_paint(bool show_again = true) {
     if (show_again) g_menu_redraw = true;
-    g_overlay_on = g_menu.is_open() || !g_note_text.empty();
+    g_overlay_on = g_menu.is_open() || !g_note_text.empty() || !g_counter_text.empty();
     if (!g_overlay_on) {
 #ifdef PS2_GPU
         if (g_gpu_present) ps2::gs::gpu::set_overlay(nullptr, 0, 0, 0, 0);
@@ -1212,8 +1218,16 @@ void menu_paint(bool show_again = true) {
             v.key_note = g_key_note;
         }
         g_menu.draw(w, h, v, g_menu_picture);
-    } else {
+    } else if (!g_note_text.empty()) {
         quickmenu::Menu::draw_note(w, h, g_note_text, g_menu_picture);
+    } else {
+#ifdef PS2_GPU
+        if (!counter_draw(w, h, g_counter_text, g_menu_picture)) {
+            g_overlay_on = false;
+            if (g_gpu_present) ps2::gs::gpu::set_overlay(nullptr, 0, 0, 0, 0);
+            return;
+        }
+#endif
     }
     const quickmenu::Picture &p = g_menu_picture;
 #ifdef PS2_GPU
@@ -1914,6 +1928,7 @@ void save_game_menu_settings() {
     save("exclusive", had.exclusive, now.exclusive, g_keys.exclusive);
     save("castle_map", had.castle_map, now.castle_map, g_keys.castle_map);
     save("treasure_map", had.treasure_map, now.treasure_map, g_keys.treasure_map);
+    save("fps_counter", had.fps_counter, now.fps_counter, g_keys.fps_counter);
     save("mass_battles", had.mass_battles, now.mass_battles, g_keys.mass_battles);
     save("renderer", had.renderer, now.renderer, g_keys.renderer);
     save("shadow_distance", had.shadow_distance, now.shadow_distance, g_keys.shadow_distance);
@@ -1965,8 +1980,17 @@ void show_speed() {
     std::snprintf(title, sizeof title, "ps2-native-recomp  %.1f fps  CPU %.0f%%  GPU %.0f%%  RAM %.0f MB  audio %.0f ms%s", static_cast<double>(frames) / seconds,
                   (cpu - cpu_start) / seconds * 100.0, (gpu - gpu_start) / (seconds * 10.0), resident_mb(), queued, stretched);
     g_speed_title = title;
-    if (const int speed = ps2::game_speed(); speed >= 0)  // steps a refresh times refreshes a second
-        g_speed_title += "  game speed " + std::to_string(std::min(100, static_cast<int>(speed * std::min(1.0, static_cast<double>(own) / seconds / 60.0) + 0.6))) + "%";
+    std::string counter = std::to_string(static_cast<int>(static_cast<double>(frames) / seconds + 0.5)) + " FPS";
+    if (const int speed = ps2::game_speed(); speed >= 0) {  // steps a refresh times refreshes a second
+        const std::string percent = std::to_string(std::min(100, static_cast<int>(speed * std::min(1.0, static_cast<double>(own) / seconds / 60.0) + 0.6))) + "%";
+        g_speed_title += "  game speed " + percent;
+        counter += "   GAME SPEED " + percent;
+    }
+    if (!ps2::graphics_settings().fps_counter) counter.clear();
+    if (counter != g_counter_text || !counter.empty()) {
+        g_counter_text = counter;
+        if (!g_menu.is_open() && g_note_text.empty()) menu_paint(false);
+    }
     refresh_title();
     start = now;
     frames = own = 0;
@@ -2338,6 +2362,7 @@ bool open_window(bool fullscreen) {
         if (g_keys.invert_camera > 0) s.invert_camera = 1;
         if (g_keys.horse_call > 0) s.horse_call = g_keys.horse_call;
         if (g_keys.mass_battles > 0) s.mass_battles = 1;
+        if (g_keys.fps_counter > 0) s.fps_counter = 1;
         if (g_keys.castle_map > 0) s.castle_map = 1;
         if (g_keys.treasure_map > 0) s.treasure_map = 1;
         if (g_keys.texture_filter > 0) s.texture_filter = g_keys.texture_filter;

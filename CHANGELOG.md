@@ -2,6 +2,12 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3.7](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.7), 2026-12-31
+
+### Added
+
+- **FPS COUNTER** (OPTIONS > GRAPHICS, off at first): the pictures you really get a second, at the bottom of the screen. With FPS UNLOCK on it counts the pictures in between too. In battle it also shows the speed of the game, so you can tell the two apart.
+
 ## [1.3.6](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.6), 2026-12-31
 
 ### Fixed
