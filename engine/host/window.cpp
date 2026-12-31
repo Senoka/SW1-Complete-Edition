@@ -1912,6 +1912,8 @@ void save_game_menu_settings() {
     save("ally_bars", had.ally_bars, now.ally_bars, g_keys.ally_bars);
     save("texture_filter", had.texture_filter, now.texture_filter, g_keys.texture_filter);
     save("exclusive", had.exclusive, now.exclusive, g_keys.exclusive);
+    save("castle_map", had.castle_map, now.castle_map, g_keys.castle_map);
+    save("treasure_map", had.treasure_map, now.treasure_map, g_keys.treasure_map);
     save("mass_battles", had.mass_battles, now.mass_battles, g_keys.mass_battles);
     save("renderer", had.renderer, now.renderer, g_keys.renderer);
     save("shadow_distance", had.shadow_distance, now.shadow_distance, g_keys.shadow_distance);
@@ -2336,6 +2338,8 @@ bool open_window(bool fullscreen) {
         if (g_keys.invert_camera > 0) s.invert_camera = 1;
         if (g_keys.horse_call > 0) s.horse_call = g_keys.horse_call;
         if (g_keys.mass_battles > 0) s.mass_battles = 1;
+        if (g_keys.castle_map > 0) s.castle_map = 1;
+        if (g_keys.treasure_map > 0) s.treasure_map = 1;
         if (g_keys.texture_filter > 0) s.texture_filter = g_keys.texture_filter;
         if (g_keys.exclusive > 0) s.exclusive = 1;
         if (g_keys.ally_bars > 0) s.ally_bars = 1;

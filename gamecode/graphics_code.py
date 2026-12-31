@@ -5,6 +5,7 @@ The program writes the settings (runtime/src/system.cpp, apply_graphics) and thi
   +10 view distance in force, percent   +14 soldier distance in force   +18 squads of this battle are made   +1C the battle was seen
   +20 the fog must be worked out again   +28 squads may crowd together   +2C, +3C sounds reach so much farther, and are loud so much farther   +30 castles are skipped
   +34 the player's attacks follow the stick   +38 an attack has a camera of its own   +40, +50 the test for walls (runtime/camera.cpp)   +60 life bars for the own side's soldiers
+  +64 all of a castle's rooms are on the map   +68 chests and traps are on the map
 """
 CODE, SETTINGS, MARKER = 0x06005000, 0x06005800, 0x53584758
 AT, V0, V1, A0, A2, A3, T4, K0, SP, RA = 1, 2, 3, 4, 6, 7, 12, 26, 29, 31
@@ -369,6 +370,29 @@ def bars_section():
     at, S2 = WHISTLE + 0x100, 18
     code = [lui(V1, HI), lw(V1, LO + 0x60, V1), (bne, V1, 0, 'bar'), NOP, slti(V1, S2, 0x100), (bne, V1, 0, 'bar'), NOP, j(0x0023690C), NOP, 'bar', j(0x00236918), NOP]
     return place(at, assemble(at, code)) + [word(0x00236904, j(at)), word(0x00236908, NOP)]
+
+
+def maps_section():
+    """CASTLE MAP and TREASURE MAP. The game has a switch for each (521272; 521270 chests, 521271 traps), but the first marks the rooms as visited for good. So the
+    places that ask are changed, not what they ask about: 1A1800 and 1A1AA0 (is the room at this place visited, 10 of its +33: people, traps) and 2E0C50 (the colour
+    of each room), with SETTINGS + 64; 1E8DD8 (chests on the large map), 2DF620 (on the small one) and 2DF328 (traps on it), with + 68. All of them ask for each
+    picture. The game marks chests only inside castles, with its own switch too. Traps show only in rooms that are on the map: that is the game's own."""
+    A0, A1 = 4, 5
+    or_ = lambda rd, rs, rt: rs << 21 | rt << 16 | rd << 11 | 0x25
+    and_ = lambda rd, rs, rt: rs << 21 | rt << 16 | rd << 11 | 0x24
+    andi = lambda rt, rs, imm: i_type(12, rs, rt, imm)
+    setting = lambda offset: [lui(AT, HI), lw(AT, LO + offset, AT)]
+    visited = lambda reg: setting(0x64) + [sll(AT, AT, 4), or_(reg, reg, AT)]
+    lines, at = [], WHISTLE + 0x220
+    for hook, code in ((0x001A184C, [lbu(V0, 0x33, V0)] + visited(V0) + [j(0x001A185C), andi(V0, V0, 0x10)]),
+                       (0x001A1BA0, [lbu(V1, 0x33, A0)] + visited(V1) + [andi(V0, A1, 0xFF), j(0x001A1BB4), and_(V0, V1, V0)]),
+                       (0x002E0D28, [lbu(A1, 0x33, V1)] + visited(A1) + [j(0x002E0D30), andi(A1, A1, 0x10)]),
+                       (0x001E8DD8, [lui(AT, 0x52), lbu(V0, 0x1270, AT)] + setting(0x68) + [j(0x001E8DE4), or_(V0, V0, AT)]),
+                       (0x002DF620, [lbu(V1, 0, V1)] + setting(0x68) + [or_(V1, V1, AT), j(0x002DF628), lui(AT, 0x6B)]),
+                       (0x002DF328, [lbu(V1, 1, V1)] + setting(0x68) + [or_(V1, V1, AT), j(0x002DF330), lui(AT, 0x6B)])):
+        lines += place(at, code) + [word(hook, j(at)), word(hook + 4, NOP)]
+        at += 0x20
+    return lines
 
 
 def okuni_section():

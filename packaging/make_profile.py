@@ -28,7 +28,9 @@ GAME = [
     ('Mass Battles', 'mass_battles', STEPS[1], 'On: any number of squads may join the same fight. The original stops at 8 in one place.', None),
     ('Sounds at Once', 'sounds_at_once', steps('Original', 'More', 'Many more', 'Most'), 'More keeps big fights from cutting each other\'s sounds off.', None),
     ('Sound Distance', 'sound_distance', [('Original', 1), ('2x', 2), ('3x', 3), ('4x', 4)], 'From how far away you hear a battle, from the next battle on.', None),
-    ('Ally Life Bars', 'ally_bars', STEPS[1], 'On: your own soldiers have life bars like the enemy.', None)]
+    ('Ally Life Bars', 'ally_bars', STEPS[1], 'On: your own soldiers have life bars like the enemy.', None),
+    ('Castle Map', 'castle_map', STEPS[1], 'On: the map of a castle shows every room from the start.', None),
+    ('Treasure Map', 'treasure_map', STEPS[1], 'On: chests are on the map of a castle, and the traps of the rooms it shows.', None)]
 PICTURE = [
     ('Picture Shape', 'widescreen', [('16:9', 'on'), ('4:3', 'off')], '16:9 shows more at the sides. Nothing is stretched.', None),
     ('Resolution', 'scale', [('Fits your screen', 'auto'), ('480p, as on PlayStation 2', 1), ('720p', 2), ('1080p', 3), ('4K', 4)], 'Sharpness of the picture. Fits your screen: 720p on small screens, 1080p on others.', None),

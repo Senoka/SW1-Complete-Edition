@@ -312,10 +312,10 @@ constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIEL
                                         "PRESET", "SHADOWS", "LIGHTING", "METAL", "SKIN AND HAIR", "SUN HEIGHT", "SOFT SHADE", "SUN SHAFTS", "CLOUD SHADOWS", "GLOW", "DEPTH OF FIELD", "MIST", "WET GROUND", "WEATHER",
                                         "MOTION BLUR", "COLORS", "BRIGHTNESS", "ANTI ALIASING", "SHARPNESS", "VIGNETTE", "FILM GRAIN", "LENS FRINGE",
                                         // our rows of the SETTINGS page
-                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK", "INVERT CAMERA", "HORSE CALL", "MASS BATTLES", "SOUNDS AT ONCE", "SOUND DISTANCE", "ALLY BARS",
+                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK", "INVERT CAMERA", "HORSE CALL", "MASS BATTLES", "SOUNDS AT ONCE", "SOUND DISTANCE", "ALLY BARS", "CASTLE MAP", "TREASURE MAP",
                                         // the IMPORT page
                                         "OTHER FILE"};
-constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 10, kLabelFile = kLabelOurs + kOurs;
+constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 12, kLabelFile = kLabelOurs + kOurs;
 static_assert(std::size(kLabels) == kLabelFile + 1);
 constexpr std::string_view kWords[] = {"NORMAL", "LARGE", "HUGE", "MEDIUM", "SMALL", "OFF", "ON", "LOW", "HIGH", "ULTRA", "PETALS", "LEAVES", "DUST", "FIREFLIES", "RAIN", "SNOW",
                                        "VIVID", "WARM", "COLD", "FILM", "PAINTED", "MONO", "FXAA", "TAA", "AUTO", "PS", "XBOX", "SLOW", "FAST", "DIRECTX", "VULKAN", "STICK", "PAD"};
@@ -854,14 +854,14 @@ u32 draw_effects(u32 s) {
     return list.end();
 }
 
-// The game's SETTINGS page with ten rows more between its last one and DONE: its labels (pictures 9 to 15) and the five difficulties
+// The game's SETTINGS page with twelve rows more between its last one and DONE: its labels (pictures 9 to 15) and the five difficulties
 // (31 to 35 chosen, 46 to 50 not), drawn as 6C0170 does. It scrolls as our pages do. Its own cursor is s + 520.
 constexpr u32 kSettingsRow = 0x520u;
 constexpr int kLastSetting = 5, kSettingsDone = 6;
 GraphicsSettings g_before;  // as the page was opened: triangle takes the changes back
-int GraphicsSettings::*const kOurSettings[kOurs] = {&GraphicsSettings::skip_castles, &GraphicsSettings::turn_lock, &GraphicsSettings::center_camera, &GraphicsSettings::right_stick, &GraphicsSettings::invert_camera, &GraphicsSettings::horse_call, &GraphicsSettings::mass_battles, &GraphicsSettings::sounds_at_once, &GraphicsSettings::sound_distance, &GraphicsSettings::ally_bars};
-constexpr int kOurFirst[kOurs] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 0};  // their first choice
-constexpr int kOurLast[kOurs] = {1, 1, 1, 3, 1, 2, 1, 3, 4, 1};  // their last choice
+int GraphicsSettings::*const kOurSettings[kOurs] = {&GraphicsSettings::skip_castles, &GraphicsSettings::turn_lock, &GraphicsSettings::center_camera, &GraphicsSettings::right_stick, &GraphicsSettings::invert_camera, &GraphicsSettings::horse_call, &GraphicsSettings::mass_battles, &GraphicsSettings::sounds_at_once, &GraphicsSettings::sound_distance, &GraphicsSettings::ally_bars, &GraphicsSettings::castle_map, &GraphicsSettings::treasure_map};
+constexpr int kOurFirst[kOurs] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0};  // their first choice
+constexpr int kOurLast[kOurs] = {1, 1, 1, 3, 1, 2, 1, 3, 4, 1, 1, 1};  // their last choice
 constexpr const char *kOurTexts[kOurs][3] = {{"Stages go on inside the castle, as in the original game.", "A stage is won once its battlefield is. No castle after it."},
                                              {"Your attacks go where you point the stick.", "Attacks keep their direction, as in the original game."},
                                              {"L1 centers only while you stand, as in the original.", "L1 turns the camera behind you, whatever you do."},
@@ -871,7 +871,9 @@ constexpr const char *kOurTexts[kOurs][3] = {{"Stages go on inside the castle, a
                                              {"At most 8 squads crowd into one place, as in the original.", "Any number of squads may join the same fight."},
                                              {"New sounds cut off older ones, as in the original.", "In big fights sounds no longer cut each other off."},
                                              {"How far away you hear a battle, as in the original.", "You hear a battle from farther away. From the next battle on."},
-                                             {"Only enemies and officers have life bars, as in the original.", "Your own soldiers have life bars too."}};
+                                             {"Only enemies and officers have life bars, as in the original.", "Your own soldiers have life bars too."},
+                                             {"The castle map shows the rooms you have been to.", "The castle map shows every room from the start."},
+                                             {"The castle map does not show chests and traps.", "Chests are on the castle map, and the traps of rooms it shows."}};
 void take_back() {
     GraphicsSettings now = graphics_settings();
     for (const auto member : kOurSettings) now.*member = g_before.*member;

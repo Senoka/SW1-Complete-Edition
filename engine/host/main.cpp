@@ -772,7 +772,7 @@ static void graphics_from_environment() {
     const char *text = std::getenv("PS2_GRAPHICS");
     ps2::GraphicsSettings s;
     int unused = 0;  // (was UPSCALING)
-    if (text && std::sscanf(text, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", &s.view_distance, &s.soldier_distance, &s.on_screen, &s.squad_size, &s.skip_castles, &s.field_of_view, &s.camera_height, &s.turn_lock, &s.center_camera, &unused, &s.v_sync, &s.buttons, &s.right_stick, &s.fps_unlock, &s.invert_camera, &s.horse_call, &s.mass_battles, &s.renderer, &s.shadow_distance, &s.sounds_at_once, &s.sound_distance, &s.ally_bars, &s.texture_filter, &s.exclusive) >= 4) ps2::set_graphics_settings(s);
+    if (text && std::sscanf(text, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", &s.view_distance, &s.soldier_distance, &s.on_screen, &s.squad_size, &s.skip_castles, &s.field_of_view, &s.camera_height, &s.turn_lock, &s.center_camera, &unused, &s.v_sync, &s.buttons, &s.right_stick, &s.fps_unlock, &s.invert_camera, &s.horse_call, &s.mass_battles, &s.renderer, &s.shadow_distance, &s.sounds_at_once, &s.sound_distance, &s.ally_bars, &s.texture_filter, &s.exclusive, &s.castle_map, &s.treasure_map) >= 4) ps2::set_graphics_settings(s);
 }
 
 int main(int argc, char **argv) {

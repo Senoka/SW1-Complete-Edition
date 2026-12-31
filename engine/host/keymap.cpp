@@ -361,6 +361,13 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
             else (name == "exclusive" ? config.exclusive : config.texture_filter) = n;
             continue;
         }
+        if (name == "castlemap" || name == "treasuremap") {
+            const std::string v = squash(value);
+            const int n = v == "off" || v == "0" ? 0 : v == "on" || v == "1" ? 1 : -1;
+            if (n < 0) bad("castle_map and treasure_map are on or off: ignored");
+            else (name == "castlemap" ? config.castle_map : config.treasure_map) = n;
+            continue;
+        }
         if (name == "allybars") {
             const std::string v = squash(value);
             const int n = v == "off" || v == "0" ? 0 : v == "on" || v == "1" ? 1 : -1;

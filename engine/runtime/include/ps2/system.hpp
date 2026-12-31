@@ -217,6 +217,8 @@ struct GraphicsSettings {
     int ally_bars = 0;           // 1: soldiers of the player's own side have life bars too
     int texture_filter = 0;      // 0 the game's own, 1 to 4: up to 2, 4, 8, 16 readings for a dot on slanted ground (card.wgsl)
     int exclusive = 0;           // 1: full screen sets the monitor itself (window.cpp)
+    int castle_map = 0;          // 1: the map of a castle shows all of its rooms
+    int treasure_map = 0;        // 1: the map shows chests and traps
     int mass_battles = 0;        // 1: any number of squads may gather in one place
     int renderer = 0;            // from the next start: 0 Direct3D 12, 1 Vulkan
     int shadow_distance = 0;     // how far SHADOWS reach: 0, 1, 2

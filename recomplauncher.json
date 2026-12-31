@@ -156,6 +156,22 @@
       "defaults": {"ally_bars": "0"}
     },
     {
+      "id": "castle_map",
+      "label": "Castle Map",
+      "group": "Game",
+      "help": "On: the map of a castle shows every room from the start.",
+      "choices": [{"label": "Off", "set": {"castle_map": "0"}}, {"label": "On", "set": {"castle_map": "1"}}],
+      "defaults": {"castle_map": "0"}
+    },
+    {
+      "id": "treasure_map",
+      "label": "Treasure Map",
+      "group": "Game",
+      "help": "On: chests are on the map of a castle, and the traps of the rooms it shows.",
+      "choices": [{"label": "Off", "set": {"treasure_map": "0"}}, {"label": "On", "set": {"treasure_map": "1"}}],
+      "defaults": {"treasure_map": "0"}
+    },
+    {
       "id": "window",
       "label": "Window",
       "group": "Picture",

@@ -2,6 +2,18 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3.5](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.5), 2026-12-31
+
+### Added
+
+- **CASTLE MAP** (OPTIONS > SETTINGS, off at first): the map of a castle shows every room from the start. Your explored rooms are kept apart: turn it off and the map is as you explored it.
+- **TREASURE MAP** (OPTIONS > SETTINGS, off at first): chests are on the small map and the pause map of a castle, traps on the small map. Traps show in the rooms that are on the map, so turn on CASTLE MAP too to see them all. On open battlefields the game marks no chests.
+- Thanks to Basndar for the idea.
+
+### Good to know
+
+- Quick saves (F5) from older versions can't be loaded. Saves on the memory card are not affected.
+
 ## [1.3.4](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.4), 2026-12-30
 
 ### Fixed

@@ -16,6 +16,7 @@ Battle\Horse call
 Battle\Mass battles
 Sound\Sound distance
 Display\Ally bars
+Display\Castle and treasure map
 Battle\Okuni in Kyoto
 Battle\224 people in a battle
 Battle\Characters on screen

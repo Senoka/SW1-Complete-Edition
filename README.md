@@ -64,6 +64,8 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
 - **MASS BATTLES:** any number of squads may join the same fight.
 - **SOUNDS AT ONCE** and **SOUND DISTANCE:** sounds no longer cut each other off, and you hear a battle from farther away.
 - **ALLY BARS:** your own soldiers have life bars too.
+- **CASTLE MAP:** the map of a castle shows every room from the start.
+- **TREASURE MAP:** chests are on the map of a castle, and the traps of the rooms it shows.
 - **IMPORT:** on the title menu, brings in the saves you have from PCSX2 or a real PlayStation 2. See below.
 
 ## Your old saves
