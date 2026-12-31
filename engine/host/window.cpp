@@ -394,7 +394,7 @@ Uint32 g_notice_until = 0;
 std::atomic<int> g_beep_request{0};
 bool g_beep_on = true;
 
-// The quick menu (F1, the extra menu key of keys.ini (none by default), hold Select then press Start or the Guide button on a controller;
+// The quick menu (F1, the extra menu key of keys.ini (none by default), or the Guide button on a controller;
 // host/quickmenu.cpp). While it is open the
 // emulation thread waits at the end of its frame (on_vblank), so the game stands still and makes no sound, and the window thread keeps
 // drawing the last picture with the panel over it. The game's controller ports get nothing while it is open, and after it a port gets
@@ -1042,26 +1042,7 @@ void poll_port(int port) {
     if (port == 0) read_keyboard(pressed, lx, ly, rx, ry);
     if (pad) {
         for (const PadBinding &b : kPadButtons)
-            if (b.button != SDL_CONTROLLER_BUTTON_BACK && SDL_GameControllerGetButton(pad, b.button)) pressed |= b.mask;
-        // Select, then Start opens the quick menu, and the game must get neither. So the game gets this Select late: once it has been
-        // held for 300 ms without Start, or as a short press when it is let go without Start. (Start first and then Select would
-        // already have reached the game: the way is Select first.) A Select of the keyboard (Tab) is not held back.
-        static Uint32 select_since[4] = {}, select_tap_until[4] = {};
-        static bool select_combo[4] = {};
-        const bool sel = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK), st = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START);
-        const Uint32 now = SDL_GetTicks();
-        bool select_to_game = false;
-        if (sel) {
-            if (!select_since[port]) select_since[port] = now ? now : 1;
-            if (st) select_combo[port] = true;
-            select_to_game = !select_combo[port] && now - select_since[port] >= 300;
-        } else {
-            if (select_since[port] && !select_combo[port]) select_tap_until[port] = now + 80;
-            select_since[port] = 0;
-            select_combo[port] = false;
-        }
-        if (select_to_game || static_cast<Sint32>(select_tap_until[port] - now) > 0) pressed |= kSelect;
-        if (sel && st) pressed &= ~kStart;
+            if (SDL_GameControllerGetButton(pad, b.button)) pressed |= b.mask;  // (Select + Start has no meaning of its own)
         const auto trigger = [&](SDL_GameControllerAxis a, std::uint16_t bit, std::uint8_t &pressure) {
             const int v = SDL_GameControllerGetAxis(pad, a);
             if (v <= 2000 || (pressed & bit)) return;
@@ -1401,7 +1382,7 @@ void menu_command(quickmenu::Command c, int step) {
         ps2::set_video_scale(static_cast<std::uint32_t>(g_scale_next));
         g_keys.scale = g_scale_next;
         rewrite_keys_file([](const std::string &t) { return keymap::with_scale(t, g_scale_next); }, "resolution");
-        set_notice("Resolution " + std::to_string(g_scale_next) + "x" + (g_scale_locked ? " (PS2_SCALE still sets the next start)" : ""));
+        set_notice("Resolution " + std::to_string(640 * g_scale_next) + " x " + std::to_string(224 * g_scale_next) + (g_scale_locked ? " (PS2_SCALE still sets the next start)" : ""));
         std::fprintf(stderr, "[menu] resolution switched live to %dx\n", g_scale_next);
         break;
     case Command::sharp_2d:
@@ -1502,12 +1483,8 @@ bool menu_event(const SDL_Event &e) {
             return true;
         }
         if (e.type == SDL_CONTROLLERBUTTONDOWN) {
-            SDL_GameController *pad = SDL_GameControllerFromInstanceID(e.cbutton.which);
-            const int b = e.cbutton.button;
-            const bool both = pad && ((b == SDL_CONTROLLER_BUTTON_START && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK)) ||
-                                      (b == SDL_CONTROLLER_BUTTON_BACK && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START)));
-            if (b == SDL_CONTROLLER_BUTTON_GUIDE || both) {
-                open_menu(b == SDL_CONTROLLER_BUTTON_GUIDE ? "the controller's Guide button" : "Select + Start on the controller");
+            if (e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE) {
+                open_menu("the controller's Guide button");
                 return true;
             }
         }
@@ -2501,7 +2478,7 @@ bool open_window(bool fullscreen) {
         if (SDL_IsGameController(i)) open_pad(i);
     SDL_ShowCursor(SDL_DISABLE);  // no pointer over the game (the title bar and the window's edge still show it)
     g_notice_text = kStartNotice;
-    std::fprintf(stderr, "[menu] the quick menu: F1%s on the keyboard, hold Select then press Start (or Guide) on a controller\n",
+    std::fprintf(stderr, "[menu] the quick menu: F1%s on the keyboard, Guide on a controller\n",
                  g_keys.inputs[keymap::Menu].empty() ? "" : (" or " + keymap::input_name(g_keys.inputs[keymap::Menu][0])).c_str());
     g_notice_until = SDL_GetTicks() + 30000;
     refresh_title();

@@ -148,7 +148,7 @@ std::string entry_text(int i, const Values &v, bool quit_armed) {
     case Command::load: return "Quick load";
     case Command::look: return "Picture look:  < " + v.look + " >";
     case Command::scale: {
-        const char *label = v.scale_next == 1 ? "1x (480p)" : v.scale_next == 2 ? "2x (720p)" : v.scale_next == 3 ? "3x (1080p)" : "4x (4K)";
+        const char *label = v.scale_next == 1 ? "640 x 224" : v.scale_next == 2 ? "1280 x 448" : v.scale_next == 3 ? "1920 x 672" : "2560 x 896";
         return std::string("Resolution:  < ") + label + " >";
     }
     case Command::sharp_2d: {

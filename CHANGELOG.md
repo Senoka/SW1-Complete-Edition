@@ -2,6 +2,13 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3.10](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.10), 2026-12-31
+
+### Changed
+
+- **RESOLUTION shows what the game really draws:** 640 x 224 (as on the PlayStation 2), 1280 x 448, 1920 x 672 or 2560 x 896. It used to say 480p, 720p, 1080p and 4K, which was too much: the game draws 224 rows and shows each of them twice. The picture itself is the same as before.
+- **Select + Start no longer opens the quick menu.** F1 and the Guide (Xbox/PS) button still do. Select also reaches the game at once now, before up to 0.3 seconds late.
+
 ## [1.3.9](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.9), 2026-12-31
 
 ### Added

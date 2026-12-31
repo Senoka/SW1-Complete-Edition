@@ -213,6 +213,11 @@ void done() {
                      ldf(man + 0x22Cu) / kDegree, ldf(man + 0x204u) / kDegree,
                      ld32(0x0036D378u), ld32(0x0036D37Cu), ld32(0x0036D380u), g_now->tilt);
     }
+    static const bool where = std::getenv("PS2_WHERE_LOG") != nullptr;  // where the first two characters are (a duel: the player and the computer)
+    if (where && g_now == g_views.data()) {
+        const u32 one = ld32(0x00364AF0u - 0x78BCu), two = one + 0x2E0u;
+        std::fprintf(stderr, "[where] %llu %.0f %.0f %.0f %.0f stick %.2f move %X\n", static_cast<unsigned long long>(frame_count()), ldf(one), ldf(one + 8u), ldf(two), ldf(two + 8u), ldf(two + 0x2D8u), ld32(two + 0x1B0u) & 0xFFFFu);
+    }
     if (g_now->changed) {
         for (u32 i = 0; i < 3; ++i) st32(g_cam + 4 * i, g_now->kept[i]), st32(g_cam + 0x10u + 4 * i, g_now->kept[3 + i]);
         st32(g_cam + 0x30u, g_now->kept[6]);

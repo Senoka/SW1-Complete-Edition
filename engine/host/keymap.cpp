@@ -48,7 +48,7 @@ constexpr Info kInfo[ActionCount] = {
     {"roll", "roll: while it is held, the walk keys push the right stick as well, which is God of War's evade roll"},
     {"rage", "one key that presses L3 and R3 together (God of War's rage)"},
     {"help", "a key that shows the key card at once (none by default: F1 opens the quick menu, whose Keys entry shows the card)"},
-    {"menu", "another key for the quick menu (none by default: F1 opens it; on a controller: hold Select, then press Start, or press the Guide button)"},
+    {"menu", "another key for the quick menu (none by default: F1 opens it; on a controller: the Guide button)"},
 };
 
 constexpr int kScancodes = SDL_NUM_SCANCODES;
@@ -579,7 +579,7 @@ std::string card_text(const Config &c) {
     line("L3, R3 (sticks pressed in)", list(c, L3) + ", " + list(c, R3));
     t += "\nF1: the quick menu (save, load, picture look, resolution, full screen, show or change keys, quit)";
     if (!c.inputs[Menu].empty()) t += "; also " + list(c, Menu);
-    t += "\nOn a controller: hold Select, then press Start (or press the Guide button)\n";
+    t += "\nOn a controller: the Guide button\n";
     t += "F5 quick save   F8 quick load   F9 something is wrong   F11 full screen\n";
     t += "F2 picture look, now: " + std::string(look_name(c.look < 0 ? kDefaultLook : c.look)) + " (sharp + smooth edges, sharp, crisp, crisp + smooth edges, soft, soft + smooth edges)\n";
     t += "On some laptops the F keys need the Fn key held down: Fn + F1 opens the quick menu. The buttons below work without Fn.\n";

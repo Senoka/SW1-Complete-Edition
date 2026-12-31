@@ -1,6 +1,6 @@
 #pragma once
 
-// The quick menu (F1, or Select then Start / Guide on a controller): a panel drawn over the game picture in the window, while the game
+// The quick menu (F1, or Guide on a controller): a panel drawn over the game picture in the window, while the game
 // waits. This file only knows the entries, the highlight and how the panel looks; host/window.cpp opens it, holds the game, feeds it the
 // keys and does what an entry asks for. The panel is a picture made here on the CPU (a built-in 5 x 8 pixel font, our own), which the
 // window lays over the game's picture: the WebGPU present pass (runtime/src/gs/gpu/overlay.hpp) or the SDL renderer. The game itself,

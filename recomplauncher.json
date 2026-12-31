@@ -206,13 +206,13 @@
       "id": "scale",
       "label": "Resolution",
       "group": "Picture",
-      "help": "Sharpness of the picture. Fits your screen: 720p on small screens, 1080p on others.",
+      "help": "What the game draws before it fills your screen. Fits your screen: 1280 x 448 on small screens, 1920 x 672 on others.",
       "choices": [
         {"label": "Fits your screen", "set": {"scale": "auto"}},
-        {"label": "480p, as on PlayStation 2", "set": {"scale": "1"}},
-        {"label": "720p", "set": {"scale": "2"}},
-        {"label": "1080p", "set": {"scale": "3"}},
-        {"label": "4K", "set": {"scale": "4"}}
+        {"label": "640 x 224, as on PlayStation 2", "set": {"scale": "1"}},
+        {"label": "1280 x 448", "set": {"scale": "2"}},
+        {"label": "1920 x 672", "set": {"scale": "3"}},
+        {"label": "2560 x 896", "set": {"scale": "4"}}
       ],
       "defaults": {"scale": "auto"}
     },

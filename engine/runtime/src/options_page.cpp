@@ -642,8 +642,7 @@ std::string text_of(int row) {
     case kDetail:
         return s.soldier_detail ? "Soldiers far away are drawn simpler. Low is the fastest." : "Far soldiers in full while the PC keeps up.";
     case kResolution: {
-        static const char *const kNames[] = {"480p, as on PlayStation 2", "720p", "1080p", "4K"};
-        return std::string("Sharpness of the picture. Now ") + kNames[scale() - 1] + ".";
+        return scale() == 1 ? "What the game draws, across x down. Now as on PlayStation 2." : "What the game draws, across x down, before it fills your screen.";
     }
     case kVSync: return s.v_sync ? "Pictures wait for the screen. No torn pictures." : "Pictures do not wait. Quicker, but they can tear.";
     case kUnlock: {
@@ -905,6 +904,12 @@ void draw_times(Texts &texts, int at, int y, int alpha) {
     for (int i = 0; i < 6; ++i) texts.write(i == at ? std::string("\x1b" "C2") + kTimes[i] + "\x1b" "R" : std::string(kTimes[i]), 0xFC + 58 * i, y + 7, i == at ? 128 : 60, alpha, 14, 22);  // (C2: the green of the game's texts)
 }
 
+// RESOLUTION: what is really drawn. The game draws 224 rows (its menus too: they end up in a picture of 224) and shows each of them twice.
+void draw_sizes(Texts &texts, int at, int y, int alpha) {
+    static constexpr const char *kSizes[] = {"640x224", "1280x448", "1920x672", "2560x896"};
+    for (int i = 0; i < 4; ++i) texts.write(i == at ? std::string("\x1b" "C2") + kSizes[i] + "\x1b" "R" : std::string(kSizes[i]), 0xFC + 88 * i - (i ? 4 : 0), y + 7, i == at ? 128 : 60, alpha, 12, 22);
+}
+
 void draw_values(List &list, Texts &texts, u32 archive, const Item &item, int y, int alpha) {
     const GraphicsSettings now = graphics_settings();
     const auto slider = [&](int level) {
@@ -944,7 +949,7 @@ void draw_values(List &list, Texts &texts, u32 archive, const Item &item, int y,
     case kSoldiers: slider(on_screen_level(now.on_screen)); break;
     case kSquad: words({{kNormal, 0x11C}, {kLarge, 0x18E}, {kHuge, 0x1F2}}, now.squad_size / 10); break;
     case kDetail: choices({kUltra, kHigh, kMedium, kLow}, now.soldier_detail); break;
-    case kResolution: slider(4 * scale() - 1); break;
+    case kResolution: draw_sizes(texts, scale() - 1, y, alpha); break;
     case kWide:
         list.picture(archive, widescreen_wanted() ? 0x24 : 0x33, 0x12C, y - 2, alpha);
         list.picture(archive, widescreen_wanted() ? 0x34 : 0x25, 0x1AC, y - 2, alpha);
