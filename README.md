@@ -39,7 +39,8 @@ regions do not work, and neither does an image with both games merged. A `.chd` 
 
 ## What is new
 
-The rest of the game plays as it did on the PlayStation 2. These are in the game's own **OPTIONS**, under **GRAPHICS** and **SETTINGS**, except where it says so:
+The rest of the game plays as it did on the PlayStation 2. These are in the game's own **OPTIONS**, under **GRAPHICS** (CAMERA, DETAIL, EFFECTS, SYSTEM) and **SETTINGS** (BATTLE, MAP AND SOUND), except where it says so.
+L1/R1 (LB/RB) go from one page to the next:
 
 - **One game:** the first game is loaded into Xtreme Legends by itself at the start: every character, story and stage from one menu. It starts right at the
   title menu.
@@ -52,11 +53,12 @@ The rest of the game plays as it did on the PlayStation 2. These are in the game
   keeps its speed. A PC that cannot make them all makes fewer, and one with no room for any stays at 60 by itself. A screen of 60
   shows more only without V SYNC.
 - **FPS COUNTER:** shows the pictures you really get a second, in battle also the speed of the game.
-- **V SYNC** on or off, and **ANTI ALIASING** (FXAA or TAA, on the second page).
+- **V SYNC** on or off, and **ANTI ALIASING** (FXAA or TAA, under EFFECTS).
 - **BUTTONS:** the game shows the buttons of an Xbox or a PlayStation controller, by itself the one you use.
-- **Effects:** 21 of them on a second page (L1 or R1, LB or RB): shadows, lighting, metal, skin and hair, sun shafts, glow, depth of field, weather and more. All off
+- **Effects:** 21 of them, under EFFECTS: shadows, lighting, metal, skin and hair, sun shafts, glow, depth of field, weather and more. All off
   is the original look.
 - **SKIP CASTLES:** a stage that goes on inside a castle is won with its battlefield half, and counts as done.
+- **KO MORALE:** every 50 KOs raise the morale of your army, 1x to 5x as much as in the original, or all the way.
 - **TURN LOCK:** off lets you turn your attacks for the whole swing.
 - **CENTER CAMERA:** L1 turns the camera behind you at any time.
 - **RIGHT STICK:** moves the camera around you, slow, normal or fast. Off as in the original.

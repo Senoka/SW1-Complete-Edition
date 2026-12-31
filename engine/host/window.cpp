@@ -1929,6 +1929,7 @@ void save_game_menu_settings() {
     save("castle_map", had.castle_map, now.castle_map, g_keys.castle_map);
     save("treasure_map", had.treasure_map, now.treasure_map, g_keys.treasure_map);
     save("fps_counter", had.fps_counter, now.fps_counter, g_keys.fps_counter);
+    save("ko_morale", had.ko_morale, now.ko_morale, g_keys.ko_morale);  // (6: max)
     save("mass_battles", had.mass_battles, now.mass_battles, g_keys.mass_battles);
     save("renderer", had.renderer, now.renderer, g_keys.renderer);
     save("shadow_distance", had.shadow_distance, now.shadow_distance, g_keys.shadow_distance);
@@ -2362,6 +2363,7 @@ bool open_window(bool fullscreen) {
         if (g_keys.invert_camera > 0) s.invert_camera = 1;
         if (g_keys.horse_call > 0) s.horse_call = g_keys.horse_call;
         if (g_keys.mass_battles > 0) s.mass_battles = 1;
+        if (g_keys.ko_morale > 0) s.ko_morale = g_keys.ko_morale;
         if (g_keys.fps_counter > 0) s.fps_counter = 1;
         if (g_keys.castle_map > 0) s.castle_map = 1;
         if (g_keys.treasure_map > 0) s.treasure_map = 1;

@@ -26,6 +26,7 @@ GAME = [
     ('Invert Camera', 'invert_camera', [('Off', 0), ('On', 1)], 'On: push the right stick up to look down.', None),
     ('Horse Call', 'horse_call', [('Off', 0), ('L3', 1), ('D-Pad Up', 2)], 'Calls your horse. Hold the button to get on. With D-Pad Up, that direction no longer walks.', None),
     ('Mass Battles', 'mass_battles', STEPS[1], 'On: any number of squads may join the same fight. The original stops at 8 in one place.', None),
+    ('KO Morale', 'ko_morale', [('1x, original', 1), ('2x', 2), ('3x', 3), ('4x', 4), ('5x', 5), ('Max', 6)], 'How much morale every 50 KOs give your army. Max fills it.', None),
     ('Sounds at Once', 'sounds_at_once', steps('Original', 'More', 'Many more', 'Most'), 'More keeps big fights from cutting each other\'s sounds off.', None),
     ('Sound Distance', 'sound_distance', [('Original', 1), ('2x', 2), ('3x', 3), ('4x', 4)], 'From how far away you hear a battle, from the next battle on.', None),
     ('Ally Life Bars', 'ally_bars', STEPS[1], 'On: your own soldiers have life bars like the enemy.', None),

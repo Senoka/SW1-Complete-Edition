@@ -122,6 +122,21 @@
       "defaults": {"mass_battles": "0"}
     },
     {
+      "id": "ko_morale",
+      "label": "KO Morale",
+      "group": "Game",
+      "help": "How much morale every 50 KOs give your army. Max fills it.",
+      "choices": [
+        {"label": "1x, original", "set": {"ko_morale": "1"}},
+        {"label": "2x", "set": {"ko_morale": "2"}},
+        {"label": "3x", "set": {"ko_morale": "3"}},
+        {"label": "4x", "set": {"ko_morale": "4"}},
+        {"label": "5x", "set": {"ko_morale": "5"}},
+        {"label": "Max", "set": {"ko_morale": "6"}}
+      ],
+      "defaults": {"ko_morale": "1"}
+    },
+    {
       "id": "sounds_at_once",
       "label": "Sounds at Once",
       "group": "Game",

@@ -83,6 +83,7 @@ section('Battle\\Mass battles', graphics_code.mass_section())
 section('Sound\\Sound distance', graphics_code.sound_section())
 section('Display\\Ally bars', graphics_code.bars_section())
 section('Display\\Castle and treasure map', graphics_code.maps_section())
+section('Battle\\KO morale', graphics_code.morale_section())
 section('Battle\\Okuni in Kyoto', graphics_code.okuni_section())
 # routines reached only through a table: the translator has to be told
 entries = os.path.join(W, 'setup/entries.txt')

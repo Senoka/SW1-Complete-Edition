@@ -375,6 +375,14 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
             else config.fps_counter = n;
             continue;
         }
+        if (name == "komorale") {  // 1 to 5, or max (6); as 1x to 5x too
+            std::string v = squash(value);
+            if (v.size() == 2 && v[1] == 'x') v.pop_back();
+            const int n = v == "max" ? 6 : v.size() == 1 && v[0] >= '1' && v[0] <= '6' ? v[0] - '0' : -1;
+            if (n < 0) bad("ko_morale is 1, 2, 3, 4, 5 or max: ignored");
+            else config.ko_morale = n;
+            continue;
+        }
         if (name == "allybars") {
             const std::string v = squash(value);
             const int n = v == "off" || v == "0" ? 0 : v == "on" || v == "1" ? 1 : -1;

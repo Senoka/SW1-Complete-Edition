@@ -220,6 +220,7 @@ struct GraphicsSettings {
     int castle_map = 0;          // 1: the map of a castle shows all of its rooms
     int treasure_map = 0;        // 1: the map shows chests and traps
     int fps_counter = 0;         // 1: the pictures a second are shown on the screen (host/counter.inl)
+    int ko_morale = 1;           // what every 50 KOs give in morale: 1 the game's own, 2 to 5 times as much, 6 all there is
     int mass_battles = 0;        // 1: any number of squads may gather in one place
     int renderer = 0;            // from the next start: 0 Direct3D 12, 1 Vulkan
     int shadow_distance = 0;     // how far SHADOWS reach: 0, 1, 2

@@ -4,7 +4,7 @@ The program writes the settings (runtime/src/system.cpp, apply_graphics) and thi
   +00 marker   +08 members of a big squad (10, 20)   +0C big squads in this battle: 0 the game's own, 1 big
   +10 view distance in force, percent   +14 soldier distance in force   +18 squads of this battle are made   +1C the battle was seen
   +20 the fog must be worked out again   +28 squads may crowd together   +2C, +3C sounds reach so much farther, and are loud so much farther   +30 castles are skipped
-  +34 the player's attacks follow the stick   +38 an attack has a camera of its own   +40, +50 the test for walls (runtime/camera.cpp)   +60 life bars for the own side's soldiers
+  +34 the player's attacks follow the stick   +38 an attack has a camera of its own   +40, +50 the test for walls (runtime/camera.cpp)   +60 life bars for the own side's soldiers   +64, +68 the map of a castle   +6C what 50 KOs give in morale
   +64 all of a castle's rooms are on the map   +68 chests and traps are on the map
 """
 CODE, SETTINGS, MARKER = 0x06005000, 0x06005800, 0x53584758
@@ -393,6 +393,14 @@ def maps_section():
         lines += place(at, code) + [word(hook, j(at)), word(hook + 4, NOP)]
         at += 0x20
     return lines
+
+
+def morale_section():
+    """KO MORALE. Whenever somebody's KOs pass another 50 (199EE0), event 9 is posted (182580); its routine 1850C0 gives every army of the player's side 10 of the 899 there
+    are (command C, 1888E0; 1,000 KOs give all 899). With SETTINGS + 6C that many instead. Officers of the player's side count too, as in the game."""
+    at = WHISTLE + 0x2E0
+    code = [lui(V1, HI), lw(V1, LO + 0x6C, V1), (beqz, V1, 'game'), NOP, addu(A2, V1, 0), 'game', j(0x001888E0), NOP]
+    return place(at, assemble(at, code)) + [word(0x001852E0, jal(at))]
 
 
 def okuni_section():

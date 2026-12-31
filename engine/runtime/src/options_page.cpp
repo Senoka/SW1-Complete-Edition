@@ -1,4 +1,5 @@
-// Samurai Warriors Xtreme Legends: two GRAPHICS pages in the game's own Options menu; L1 and R1 go from one to the other.
+// Samurai Warriors Xtreme Legends: pages of ours in the game's own Options menu. GRAPHICS opens with four names, CAMERA, DETAIL, EFFECTS and
+// SYSTEM, and SETTINGS has two more under the game's own rows, BATTLE and MAP AND SOUND. Each opens a page; triangle goes back, L1 and R1 go on to the next one.
 //
 // Options is the overlay opt1 at 0x6BB000. Its work area s (on the stack of 6BB080) holds
 //   +00 the picture archive   +08, +0C, +10 a question or a note is open   +1C the fade, 0 to 42   +20 flags: 1 opening, 2 closing
@@ -45,9 +46,10 @@ constexpr int kSettingsPage = 1, kPage = 18, kEffectsPage = 19, kMainRow = 6;  /
 
 enum Kind { kMainDraw, kMainInput, kPageDraw, kPageInput };
 enum Row { kView, kTroop, kFov, kCamera, kSoldiers, kSquad, kDetail, kShadowFar, kResolution, kFilter, kVSync, kUnlock, kCounter, kWide, kHud, kButtons, kRenderer, kExclusive, kDefault, kDone, kRows };
-// Both pages have more rows than fit, so they show kShown of them around the chosen one.
-constexpr int kPresetRow = 0, kFirstEffect = 1, kEffectsDefault = kFirstEffect + effects::kCount, kEffectsDone = kEffectsDefault + 1, kEffectsRows = kEffectsDone + 1, kShown = 9;
-constexpr u32 kEffectsRow = kRow + 4u, kEffectsTop = kRow + 8u, kOnOurs = kRow + 0xCu, kTop = kRow + 0x10u, kImportRow = kRow + 0x14u, kImportTop = kRow + 0x18u, kSettingsTop = kRow + 0x1Cu;  // kOnOurs: which of our rows of SETTINGS is the chosen one, from 1; 0 none
+// Some pages have more rows than fit: kShown of them are shown, around the chosen one.
+constexpr int kPresetRow = 0, kFirstEffect = 1, kEffectsDefault = kFirstEffect + effects::kCount, kShown = 9;
+constexpr u32 kOnOurs = kRow + 0xCu, kImportRow = kRow + 0x14u, kImportTop = kRow + 0x18u;  // kOnOurs: which of our names on SETTINGS is the chosen one, from 1; 0 none
+constexpr u32 kGroupAt = kRow + 0x30u, kReturn = kRow + 0x38u, kCursors = kRow + 0x40u;  // the groups of our two pages; the name on SETTINGS to go back to; of each group the chosen row and the first one shown
 
 // The IMPORT page is page 18 too, when Options was opened by IMPORT on the title menu. Words the game's code knows as well (tools/graphics_code.py, import_section):
 constexpr u32 kImport = 0x08AEFF20u, kBackFromImport = kImport + 4u, kCopied = kImport + 8u;  // kImport: 1 wanted, 2 open
@@ -311,11 +313,13 @@ constexpr std::string_view kLabels[] = {"VIEW DISTANCE", "TROOP DISTANCE", "FIEL
                                         // the second page, in the order of effects::Effect
                                         "PRESET", "SHADOWS", "LIGHTING", "METAL", "SKIN AND HAIR", "SUN HEIGHT", "SOFT SHADE", "SUN SHAFTS", "CLOUD SHADOWS", "GLOW", "DEPTH OF FIELD", "MIST", "WET GROUND", "WEATHER",
                                         "MOTION BLUR", "COLORS", "BRIGHTNESS", "ANTI ALIASING", "SHARPNESS", "VIGNETTE", "FILM GRAIN", "LENS FRINGE",
-                                        // our rows of the SETTINGS page
-                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK", "INVERT CAMERA", "HORSE CALL", "MASS BATTLES", "SOUNDS AT ONCE", "SOUND DISTANCE", "ALLY BARS", "CASTLE MAP", "TREASURE MAP",
+                                        // our rows that were on the SETTINGS page
+                                        "SKIP CASTLES", "TURN LOCK", "CENTER CAMERA", "RIGHT STICK", "INVERT CAMERA", "HORSE CALL", "MASS BATTLES", "SOUNDS AT ONCE", "SOUND DISTANCE", "ALLY BARS", "CASTLE MAP", "TREASURE MAP", "KO MORALE",
+                                        // the groups, in the order of Group
+                                        "CAMERA", "DETAIL", "EFFECTS", "SYSTEM", "BATTLE", "MAP AND SOUND",
                                         // the IMPORT page
                                         "OTHER FILE"};
-constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 12, kLabelFile = kLabelOurs + kOurs;
+constexpr int kLabelPreset = kRows + 1, kLabelOurs = kLabelPreset + 1 + effects::kCount, kOurs = 13, kLabelGroups = kLabelOurs + kOurs, kLabelFile = kLabelGroups + 6;
 static_assert(std::size(kLabels) == kLabelFile + 1);
 constexpr std::string_view kWords[] = {"NORMAL", "LARGE", "HUGE", "MEDIUM", "SMALL", "OFF", "ON", "LOW", "HIGH", "ULTRA", "PETALS", "LEAVES", "DUST", "FIREFLIES", "RAIN", "SNOW",
                                        "VIVID", "WARM", "COLD", "FILM", "PAINTED", "MONO", "FXAA", "TAA", "AUTO", "PS", "XBOX", "SLOW", "FAST", "DIRECTX", "VULKAN", "STICK", "PAD"};
@@ -657,17 +661,16 @@ std::string text_of(int row) {
     case kButtons: return s.buttons == 1 ? "Shows the buttons of a PlayStation controller." : s.buttons == 2 ? "Shows the buttons of an Xbox controller." : "Shows the buttons of the controller you use.";
     case kWide: return widescreen_wanted() ? "Widescreen picture, 16:9." : "Original picture, 4:3.";
     case kHud: return widescreen_wanted() ? "Size of the gauges and the map in battle." : "Size of the gauges and the map. Needs widescreen.";
-    case kDefault: return "Distances, camera, soldiers and squads as at first.";
-    default: return "Back to the options.";
+    default: return "";
     }
     return b;
 }
 
 // ---- drawing and input
 int shown_y(int i) { return 78 + 31 * i; }
-int top_of(u32 at, int rows) { return std::clamp(static_cast<int>(ld32(at)), 0, rows - kShown); }
+int top_of(u32 at, int rows) { return std::clamp(static_cast<int>(ld32(at)), 0, std::max(0, rows - kShown)); }
 // The rows from `top` on are shown; the ones before and after the chosen one stay in sight.
-void show_row(u32 at, int row, int rows) { st32(at, static_cast<u32>(std::clamp(std::clamp(top_of(at, rows), row + 2 - kShown, row - 1), 0, rows - kShown))); }
+void show_row(u32 at, int row, int rows) { st32(at, static_cast<u32>(std::clamp(std::clamp(top_of(at, rows), row + 2 - kShown, row - 1), 0, std::max(0, rows - kShown)))); }
 
 struct Fade {
     int all, label, start;  // brightness of the values and of the labels (0 to 128), and where the first label stands before it is stopped at x 30
@@ -727,8 +730,7 @@ std::string text_of_effect(int row) {
         const int now = effects::preset_of(effects::get());
         return now < 0 ? "Your own mix. A preset sets the effects together." : now == 0 ? "All effects at once. Off is the original look." : "All effects at once. Seen in battle.";
     }
-    if (row == kEffectsDefault) return "All effects off, the original look.";
-    return row == kEffectsDone ? "Back to the options." : kTexts[row - kFirstEffect];
+    return kTexts[row - kFirstEffect];
 }
 
 u32 draw_main(u32 s) {
@@ -751,7 +753,7 @@ void explain(List &list, const std::string &text, const char *turn, int light_no
     list.poke(kTextLight, static_cast<u32>(light_now) * 0x01010101u);
     list.poke(kTextWide, 12);
     list.poke(kTextHigh, 20);
-    u32 at = kText;
+    u32 at = kText + 0x4000u;  // (Texts writes from kText on)
     const auto write = [&](const std::string &words, int x, int y) {
         for (std::size_t i = 0; i <= words.size(); ++i) st8(at + static_cast<u32>(i), i < words.size() ? static_cast<u8>(words[i]) : 0);
         list.call(0x001CB640u, {static_cast<int>(at), x, y, 3});
@@ -765,63 +767,6 @@ void explain(List &list, const std::string &text, const char *turn, int light_no
 }
 
 void draw_choices(List &list, const Choices &choices, int at, int y, int alpha);
-
-u32 draw_page(u32 s) {
-    List list;
-    const u32 archive = ld32(s);
-    if (!art_ready(archive)) return list.end();
-    const int chosen = static_cast<int>(ld32(kRow)), top = top_of(kTop, kRows);
-    const Fade f = fade_of(s, 478);
-    const GraphicsSettings now = graphics_settings();
-    const auto slider = [&](int y, int level) {
-        list.picture(archive, 0x89, 0x100, y + 10, f.all);  // MIN
-        list.picture(archive, 0x88, 0x22C, y + 10, f.all);  // MAX
-        list.picture(archive, 0x77, 0x12A, y + 4, f.all);
-        for (int i = 0; i <= level;) {
-            const bool four = i % 4 == 0 && i + 3 <= level;
-            list.picture(four ? kArt : archive, four ? kArtBars + i / 4 : 0x78 + i, 0x12A + 16 * i, y + 4, f.all);
-            i += four ? 4 : 1;
-        }
-    };
-    const auto words = [&](int y, std::initializer_list<std::pair<Word, int>> choices, int which) {
-        int i = 0;
-        for (const auto &[word, x] : choices) list.picture(kArt, kArtWords + 2 * word + (i++ != which), x, y, f.all);
-    };
-    for (int i = 0; i < kShown; ++i) {
-        const int row = top + i, y = shown_y(i);
-        if (row == kDone) list.bar_colour(3);  // green, as on the game's pages
-        if (f.settled) list.bar(-0xC2, y, i, row == chosen);
-        list.picture(kArt, label_picture(row, row == chosen), std::min(30, f.start - 48 * i), y, f.label);
-        if (row < kDefault) list.line(y + 29, f.all);
-        switch (row) {
-        case kView: slider(y, distance_level(now.view_distance)); break;
-        case kTroop: slider(y, distance_level(now.soldier_distance)); break;
-        case kFov: slider(y, fov_level(now.field_of_view)); break;
-        case kCamera: slider(y, height_level(now.camera_height)); break;
-        case kSoldiers: slider(y, on_screen_level(now.on_screen)); break;
-        case kSquad: words(y, {{kNormal, 0x11C}, {kLarge, 0x18E}, {kHuge, 0x1F2}}, now.squad_size / 10); break;
-        case kDetail: draw_choices(list, {kUltra, kHigh, kMedium, kLow}, now.soldier_detail, y, f.all); break;
-        case kResolution: slider(y, 4 * scale() - 1); break;
-        case kWide:
-            list.picture(archive, widescreen_wanted() ? 0x24 : 0x33, 0x12C, y - 2, f.all);
-            list.picture(archive, widescreen_wanted() ? 0x34 : 0x25, 0x1AC, y - 2, f.all);
-            break;
-        case kVSync: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.v_sync); break;
-        case kUnlock: draw_choices(list, {kOff, kLow, kMedium, kHigh}, unlock_choice(now), y, f.all); break;
-        case kCounter: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.fps_counter); break;
-        case kShadowFar: words(y, {{kNormal, 0x11C}, {kLarge, 0x18E}, {kHuge, 0x1F2}}, now.shadow_distance); break;
-        case kFilter: draw_choices(list, {kOff, kLow, kMedium, kHigh, kUltra}, now.texture_filter, y, f.all); break;
-        case kExclusive: words(y, {{kOff, 0x11C}, {kOn, 0x186}}, now.exclusive); break;
-        case kRenderer: words(y, {{kDirectX, 0x11C}, {kVulkan, 0x1B6}}, now.renderer); break;
-        case kButtons: words(y, {{kAuto, 0x11C}, {kPs, 0x18E}, {kXbox, 0x1F2}}, now.buttons); break;
-        case kHud: words(y, {{kLarge, 0x11C}, {kMedium, 0x17E}, {kSmall, 0x1F2}}, hud_choice()); break;
-        default: break;
-        }
-    }
-    list.bar_colour(0);
-    explain(list, text_of(chosen), effects::xbox_buttons() ? "LB/RB: Effects (1 of 2)" : "L1/R1: Effects (1 of 2)", f.all);
-    return list.end();
-}
 
 // All choices of a row side by side, smaller than the words of the other pages: one size for the rows, less for a row that needs it (seven choices).
 void draw_choices(List &list, const Choices &choices, int at, int y, int alpha) {
@@ -839,285 +784,6 @@ void draw_choices(List &list, const Choices &choices, int at, int y, int alpha) 
                            static_cast<int>(std::lround(136 * size)), static_cast<int>(std::lround(kHeight * size)), alpha);
         x += size * width(w) + gap;
     }
-}
-
-u32 draw_effects(u32 s) {
-    List list;
-    if (!art_ready(ld32(s))) return list.end();
-    const int chosen = std::clamp(static_cast<int>(ld32(kEffectsRow)), 0, kEffectsRows - 1), top = top_of(kEffectsTop, kEffectsRows);
-    const Fade f = fade_of(s, 478);
-    const effects::Values now = effects::get();
-    for (int i = 0; i < kShown; ++i) {
-        const int row = top + i, y = shown_y(i);
-        const int label = row == kEffectsDefault ? static_cast<int>(kDefault) : row == kEffectsDone ? static_cast<int>(kDone) : kLabelPreset + row;
-        if (row == kEffectsDone) list.bar_colour(3);
-        if (f.settled) list.bar(-0xC2, y, i, row == chosen);
-        list.picture(kArt, label_picture(label, row == chosen), std::min(30, f.start - 48 * i), y, f.label);
-        if (row >= kEffectsDefault) continue;
-        list.line(y + 29, f.all);
-        draw_choices(list, choices_of(row), choice_of(row, now), y, f.all);
-    }
-    list.bar_colour(0);
-    explain(list, text_of_effect(chosen), effects::xbox_buttons() ? "LB/RB: Game (2 of 2)" : "L1/R1: Game (2 of 2)", f.all);
-    return list.end();
-}
-
-// The game's SETTINGS page with twelve rows more between its last one and DONE: its labels (pictures 9 to 15) and the five difficulties
-// (31 to 35 chosen, 46 to 50 not), drawn as 6C0170 does. It scrolls as our pages do. Its own cursor is s + 520.
-constexpr u32 kSettingsRow = 0x520u;
-constexpr int kLastSetting = 5, kSettingsDone = 6;
-GraphicsSettings g_before;  // as the page was opened: triangle takes the changes back
-int GraphicsSettings::*const kOurSettings[kOurs] = {&GraphicsSettings::skip_castles, &GraphicsSettings::turn_lock, &GraphicsSettings::center_camera, &GraphicsSettings::right_stick, &GraphicsSettings::invert_camera, &GraphicsSettings::horse_call, &GraphicsSettings::mass_battles, &GraphicsSettings::sounds_at_once, &GraphicsSettings::sound_distance, &GraphicsSettings::ally_bars, &GraphicsSettings::castle_map, &GraphicsSettings::treasure_map};
-constexpr int kOurFirst[kOurs] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0};  // their first choice
-constexpr int kOurLast[kOurs] = {1, 1, 1, 3, 1, 2, 1, 3, 4, 1, 1, 1};  // their last choice
-constexpr const char *kOurTexts[kOurs][3] = {{"Stages go on inside the castle, as in the original game.", "A stage is won once its battlefield is. No castle after it."},
-                                             {"Your attacks go where you point the stick.", "Attacks keep their direction, as in the original game."},
-                                             {"L1 centers only while you stand, as in the original.", "L1 turns the camera behind you, whatever you do."},
-                                             {"The right stick does nothing, as in the original game.", "The right stick moves the camera around you."},
-                                             {"Push the right stick up to look up.", "Push the right stick up to look down."},
-                                             {"No calling, as in the original game.", "L3 calls your horse. Hold it to get on.", "Up on the D-pad calls your horse. Hold it to get on."},
-                                             {"At most 8 squads crowd into one place, as in the original.", "Any number of squads may join the same fight."},
-                                             {"New sounds cut off older ones, as in the original.", "In big fights sounds no longer cut each other off."},
-                                             {"How far away you hear a battle, as in the original.", "You hear a battle from farther away. From the next battle on."},
-                                             {"Only enemies and officers have life bars, as in the original.", "Your own soldiers have life bars too."},
-                                             {"The castle map shows the rooms you have been to.", "The castle map shows every room from the start."},
-                                             {"The castle map does not show chests and traps.", "Chests are on the castle map, and the traps of rooms it shows."}};
-void take_back() {
-    GraphicsSettings now = graphics_settings();
-    for (const auto member : kOurSettings) now.*member = g_before.*member;
-    set_graphics_settings(now);
-}
-
-u32 draw_settings(u32 s) {
-    List list;
-    const u32 archive = ld32(s);
-    if (!art_ready(archive)) {
-        list.call(kDrawSettings, {static_cast<int>(s)});
-        return list.end();
-    }
-    if (ld32(s + 0x20u) & 1u) g_before = graphics_settings(), st32(kOnOurs, 0);
-    const GraphicsSettings now = graphics_settings();
-    const int ours = std::clamp(static_cast<int>(ld32(kOnOurs)), 0, kOurs);
-    constexpr int kDoneRow = kSettingsDone + kOurs;
-    const int cursor = static_cast<int>(ld32(s + kSettingsRow)), chosen = ours ? kLastSetting + ours : cursor == kSettingsDone ? kDoneRow : cursor;
-    const Fade f = fade_of(s, 478);
-    show_row(kSettingsTop, chosen, kDoneRow + 1);
-    const int top = top_of(kSettingsTop, kDoneRow + 1);
-    for (int at = 0; at < kShown; ++at) {
-        const int i = top + at, y = shown_y(at), x = std::min(30, f.start - 48 * at);
-        if (i == kDoneRow) list.bar_colour(3);
-        if (f.settled) list.bar(-0xC2, y, at, i == chosen);
-        if (i > kLastSetting && i < kDoneRow) {
-            const int n = i - kLastSetting - 1;
-            const bool on = now.*kOurSettings[n] != 0;
-            list.picture(kArt, label_picture(kLabelOurs + n, i == chosen), x, y, f.label);
-            list.line(y + 29, f.all);
-            if (kOurLast[n] > 1) {
-                if (kOurLast[n] == 2) draw_choices(list, {kOff, kStick, kDpad}, now.*kOurSettings[n], y, f.all);
-                else if (kOurSettings[n] == &GraphicsSettings::sounds_at_once) draw_choices(list, {kNormal, kMedium, kHigh, kUltra}, now.*kOurSettings[n], y, f.all);
-                else if (kOurFirst[n]) draw_choices(list, {kNormal, kMedium, kHigh, kUltra}, now.*kOurSettings[n] - 1, y, f.all);
-                else draw_choices(list, {kOff, kSlow, kNormal, kFast}, now.*kOurSettings[n], y, f.all);
-                continue;
-            }
-            list.picture(kArt, kArtWords + 2 * kOff + on, 0x11C, y, f.all);
-            list.picture(kArt, kArtWords + 2 * kOn + !on, 0x186, y, f.all);
-            continue;
-        }
-        list.picture(archive, 9 + (i == kDoneRow ? kSettingsDone : i), x, y, f.label, i == chosen ? 128 : 56);
-        if (i) continue;
-        list.line(y + 29, f.all);
-        static constexpr int kWidths[5] = {0x50, 0x40, 0x58, 0x40, 0x48};
-        for (int n = 0, across = 0xF2; n < 5; across += kWidths[n++]) list.picture(archive, (n == static_cast<int>(ld8(0x00501321u)) ? 0x1F : 0x2E) + n, across, y + 2, f.all);
-    }
-    list.bar_colour(0);
-    if (ours) {
-        const int value = now.*kOurSettings[ours - 1];
-        std::string text = kOurTexts[ours - 1][kOurLast[ours - 1] == 2 ? value : value != kOurFirst[ours - 1]];
-        if (const std::size_t at = text.find("L1"); at != std::string::npos && effects::xbox_buttons()) text.replace(at, 2, "LB");
-        if (const std::size_t at = text.find("L3"); at != std::string::npos && effects::xbox_buttons()) text.replace(at, 2, "LS");
-        explain(list, text, nullptr, f.all);
-    }
-    return list.end();
-}
-
-struct Buttons {
-    u32 pressed, repeated;
-    Buttons() : pressed(ld32(0x0036D3BCu) & 0xFFFFu), repeated(ld32(0x0036D3BCu) >> 16) {}
-};
-constexpr u32 kStart = 0x8, kUp = 0x10, kRight = 0x20, kDown = 0x40, kLeft = 0x80, kL1 = 0x400, kR1 = 0x800, kTriangle = 0x1000, kCross = 0x4000;
-
-void go_to(List &list, u32 s, int page, int row, int sound) {
-    st32(s + 0x2Cu, static_cast<u32>(page));
-    st32(s + 0x20u, ld32(s + 0x20u) | 2u);
-    list.call(0x00268A70u, {});                      // the heading leaves
-    list.call(0x00268060u, {row, 0x200, 0x20, 0, 0});  // the bar starts on that row
-    list.sound(sound);
-}
-
-u32 input_main(u32 s) {
-    List list;
-    const Buttons b;
-    const u32 archive = ld32(s);
-    const bool ours = art_ready(archive) && !ld32(s + 8u) && !ld32(s + 0xCu) && !ld32(s + 0x10u);
-    const int row = static_cast<int>(ld32(s + 0x30u));
-    int next = -1;
-    if (ours && b.repeated & kUp) next = row == 0 ? kMainRow : row == kMainRow ? kMainRow - 1 : -1;
-    else if (ours && b.repeated & kDown) next = row == kMainRow - 1 ? kMainRow : row == kMainRow ? 0 : -1;
-    const bool enter = ours && next < 0 && row == kMainRow && !(b.repeated & (kUp | kDown)) && b.pressed & kCross;
-    if (next < 0 && !enter) {
-        list.call(kInputMain, {static_cast<int>(s)});
-        return list.end();
-    }
-    list.call(0x00268950u, {static_cast<int>(archive), 1});
-    if (enter) {
-        st32(kRow, 0);
-        st32(kTop, 0);
-        st32(kEffectsRow, 0);
-        st32(kEffectsTop, 0);
-        go_to(list, s, kPage, 0, 1);
-    } else {
-        st32(s + 0x30u, static_cast<u32>(next));
-        list.sound(0);
-    }
-    return list.end();
-}
-
-u32 input_settings(u32 s) {
-    List list;
-    const Buttons b;
-    const bool ready = art_ready(ld32(s));
-    const u32 cursor = ld32(s + kSettingsRow);
-    const int ours = ready ? std::clamp(static_cast<int>(ld32(kOnOurs)), 0, kOurs) : 0;
-    const auto to_game = [&](int row) {
-        st32(kOnOurs, 0);
-        st32(s + kSettingsRow, static_cast<u32>(row));
-        list.sound(0);
-    };
-    const auto to_ours = [&](int n) {
-        st32(kOnOurs, static_cast<u32>(n));
-        list.sound(0);
-    };
-    if (!ours) {
-        if (ready && b.repeated & kUp && cursor == kSettingsDone) {
-            to_ours(kOurs);
-        } else if (ready && !(b.repeated & kUp) && b.repeated & kDown && cursor == kLastSetting) {
-            to_ours(1);
-        } else {
-            if (b.pressed & kTriangle && !(b.repeated & 0xF0u) && !(b.pressed & (kStart | kCross))) take_back();
-            list.call(kInputSettings, {static_cast<int>(s)});
-            return list.end();
-        }
-    } else if (b.repeated & kUp) {
-        if (ours == 1) to_game(kLastSetting);
-        else to_ours(ours - 1);
-    } else if (b.repeated & kDown) {
-        if (ours == kOurs) to_game(kSettingsDone);
-        else to_ours(ours + 1);
-    } else if (b.repeated & (kLeft | kRight) || b.pressed & kCross) {
-        GraphicsSettings now = graphics_settings();
-        int &value = now.*kOurSettings[ours - 1];
-        const int first = kOurFirst[ours - 1], last = kOurLast[ours - 1], want = b.repeated & kLeft ? std::max(value - 1, first) : b.repeated & kRight ? std::min(value + 1, last) : value < last ? value + 1 : first;
-        if (want != value) {
-            value = want;
-            set_graphics_settings(now);
-            list.sound(0);
-        }
-    } else if (b.pressed & kStart) {
-        to_game(kSettingsDone);
-    } else if (b.pressed & kTriangle) {
-        take_back();
-        st32(kOnOurs, 0);
-        list.call(kInputSettings, {static_cast<int>(s)});  // back, and its own changes taken back
-        return list.end();
-    }
-    list.call(0x00268950u, {static_cast<int>(ld32(s)), 8});  // the heading
-    return list.end();
-}
-
-u32 input_page(u32 s) {
-    List list;
-    if (!art_ready(ld32(s))) {
-        go_to(list, s, 0, kMainRow, 2);
-        return list.end();
-    }
-    list.call(0x00268950u, {static_cast<int>(kArt), kArtHeading});
-    const Buttons b;
-    const int row = std::clamp(static_cast<int>(ld32(kRow)), 0, kRows - 1);
-    const auto choose = [&](int next) {
-        st32(kRow, static_cast<u32>(next));
-        show_row(kTop, next, kRows);
-        list.sound(0);
-    };
-    if (b.repeated & (kUp | kDown)) {
-        choose((row + (b.repeated & kUp ? kRows - 1 : 1)) % kRows);
-    } else if (b.repeated & (kLeft | kRight)) {
-        if (change(row, b.repeated & kLeft ? -1 : 1)) list.sound(0);
-    } else if (b.pressed & kStart && row != kDone) {
-        choose(kDone);
-    } else if (b.pressed & (kL1 | kR1)) {
-        go_to(list, s, kEffectsPage, static_cast<int>(ld32(kEffectsRow)) - static_cast<int>(ld32(kEffectsTop)), 0);
-    } else if (b.pressed & kTriangle) {
-        go_to(list, s, 0, kMainRow, 2);
-    } else if (b.pressed & (kCross | kStart) && row == kDone) {
-        go_to(list, s, 0, kMainRow, 1);
-    } else if (b.pressed & kCross && row == kDefault) {
-        GraphicsSettings first;
-        const GraphicsSettings now = graphics_settings();
-        for (const auto member : kOurSettings) first.*member = now.*member;  // (those are on another page)
-        first.v_sync = now.v_sync, first.fps_unlock = now.fps_unlock, first.fps_counter = now.fps_counter, first.buttons = now.buttons, first.renderer = now.renderer, first.exclusive = now.exclusive;  // (and those are about the PC)
-        set_graphics_settings(first);
-        list.sound(1);
-    }
-    return list.end();
-}
-
-u32 input_effects(u32 s) {
-    List list;
-    if (!art_ready(ld32(s))) {
-        go_to(list, s, 0, kMainRow, 2);
-        return list.end();
-    }
-    list.call(0x00268950u, {static_cast<int>(kArt), kArtHeading});
-    const Buttons b;
-    const int row = std::clamp(static_cast<int>(ld32(kEffectsRow)), 0, kEffectsRows - 1);
-    const auto choose = [&](int next) {
-        st32(kEffectsRow, static_cast<u32>(next));
-        show_row(kEffectsTop, next, kEffectsRows);
-        list.sound(0);
-    };
-    if (b.repeated & (kUp | kDown)) {
-        choose((row + (b.repeated & kUp ? kEffectsRows - 1 : 1)) % kEffectsRows);
-    } else if (b.repeated & (kLeft | kRight)) {
-        if (change_effect(row, b.repeated & kLeft ? -1 : 1)) list.sound(0);
-    } else if (b.pressed & (kL1 | kR1)) {
-        go_to(list, s, kPage, static_cast<int>(ld32(kRow)) - top_of(kTop, kRows), 0);
-    } else if (b.pressed & kTriangle) {
-        go_to(list, s, 0, kMainRow, 2);
-    } else if (b.pressed & (kCross | kStart) && row == kEffectsDone) {
-        go_to(list, s, 0, kMainRow, 1);
-    } else if (b.pressed & kStart) {
-        choose(kEffectsDone);
-    } else if (b.pressed & kCross && row == kEffectsDefault) {
-        effects::set({});
-        list.sound(1);
-    }
-    return list.end();
-}
-
-// ---- IMPORT: the saves found on this PC, then OTHER FILE and DONE. The cursor counts the saves; from kAfterSaves on it is one of the two rows after them, so
-// that it stays there while more saves are found.
-// Eight rows here: nine full of letters were 666 pieces of the 658 a frame has room for (its count: 3917C0, 70 bytes each), and the heading was gone.
-constexpr int kImportShown = 8;
-constexpr int kAfterSaves = 0x1000;
-std::string g_said;  // what came of the last choice, until the cursor moves
-
-int import_cursor(int saves) {
-    const int at = static_cast<int>(ld32(kImportRow));
-    return at >= kAfterSaves ? saves + std::min(at - kAfterSaves, 1) : std::clamp(at, 0, saves);
-}
-int import_top(int rows, int chosen) {
-    const int most = std::max(0, rows - kImportShown), top = std::clamp(static_cast<int>(ld32(kImportTop)), 0, most);
-    return std::clamp(std::clamp(top, std::max(0, chosen + 1 + (chosen + 1 < rows) - kImportShown), std::max(0, chosen - 1)), 0, most);
 }
 
 // Texts in the game's letters, of any size and light; at the end what the game had is put back.
@@ -1145,6 +811,411 @@ private:
     List &list_;
     u32 light_, wide_, high_, at_ = kText;
 };
+
+// ---- our settings that are no GRAPHICS rows of old, in the order of their labels
+int GraphicsSettings::*const kOurSettings[kOurs] = {&GraphicsSettings::skip_castles, &GraphicsSettings::turn_lock, &GraphicsSettings::center_camera, &GraphicsSettings::right_stick, &GraphicsSettings::invert_camera, &GraphicsSettings::horse_call, &GraphicsSettings::mass_battles, &GraphicsSettings::sounds_at_once, &GraphicsSettings::sound_distance, &GraphicsSettings::ally_bars, &GraphicsSettings::castle_map, &GraphicsSettings::treasure_map, &GraphicsSettings::ko_morale};
+enum Ours { kSkip, kLock, kCenter, kStickCamera, kInvert, kHorse, kMass, kSounds, kHearing, kAllyBars, kCastleMap, kTreasureMap, kMorale };
+constexpr int kOurFirst[kOurs] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1};  // their first choice
+constexpr int kOurLast[kOurs] = {1, 1, 1, 3, 1, 2, 1, 3, 4, 1, 1, 1, 6};  // their last choice
+constexpr const char *kOurTexts[kOurs][3] = {{"Stages go on inside the castle, as in the original game.", "A stage is won once its battlefield is. No castle after it."},
+                                             {"Your attacks go where you point the stick.", "Attacks keep their direction, as in the original game."},
+                                             {"L1 centers only while you stand, as in the original.", "L1 turns the camera behind you, whatever you do."},
+                                             {"The right stick does nothing, as in the original game.", "The right stick moves the camera around you."},
+                                             {"Push the right stick up to look up.", "Push the right stick up to look down."},
+                                             {"No calling, as in the original game.", "L3 calls your horse. Hold it to get on.", "Up on the D-pad calls your horse. Hold it to get on."},
+                                             {"At most 8 squads crowd into one place, as in the original.", "Any number of squads may join the same fight."},
+                                             {"New sounds cut off older ones, as in the original.", "In big fights sounds no longer cut each other off."},
+                                             {"How far away you hear a battle, as in the original.", "You hear a battle from farther away. From the next battle on."},
+                                             {"Only enemies and officers have life bars, as in the original.", "Your own soldiers have life bars too."},
+                                             {"The castle map shows the rooms you have been to.", "The castle map shows every room from the start."},
+                                             {"The castle map does not show chests and traps.", "Chests are on the castle map, and the traps of rooms it shows."},
+                                             {"Every 50 KOs raise your army's morale, as in the original.", "Every 50 KOs raise your army's morale %d times as much.", "Every 50 KOs fill your army's morale."}};
+std::string text_of_ours(int n) {
+    const int value = graphics_settings().*kOurSettings[n];
+    std::string text;
+    if (n == kMorale) {
+        char b[160];
+        std::snprintf(b, sizeof b, kOurTexts[n][value <= 1 ? 0 : value == kOurLast[n] ? 2 : 1], value);
+        text = b;
+    } else {
+        text = kOurTexts[n][n == kHorse ? value : value != kOurFirst[n]];
+    }
+    if (const std::size_t at = text.find("L1"); at != std::string::npos && effects::xbox_buttons()) text.replace(at, 2, "LB");
+    if (const std::size_t at = text.find("L3"); at != std::string::npos && effects::xbox_buttons()) text.replace(at, 2, "LS");
+    return text;
+}
+
+// ---- the groups. GRAPHICS opens with the names of its four, and SETTINGS has the names of two more under the game's own rows. Each group is a page.
+enum Group { kNames, kCameraGroup, kDetailGroup, kEffectsGroup, kSystemGroup, kBattleGroup, kMapGroup, kGroups };
+struct Item {
+    enum What { row, effect, ours, open, standard, done } what;
+    int n = 0;
+};
+const std::vector<Item> &items_of(int group) {
+    static const std::vector<Item> kItems[kGroups] = {
+        {{Item::open, kCameraGroup}, {Item::open, kDetailGroup}, {Item::open, kEffectsGroup}, {Item::open, kSystemGroup}, {Item::done}},
+        {{Item::row, kFov}, {Item::row, kCamera}, {Item::ours, kStickCamera}, {Item::ours, kInvert}, {Item::ours, kCenter}, {Item::standard}, {Item::done}},
+        {{Item::row, kView}, {Item::row, kTroop}, {Item::row, kSoldiers}, {Item::row, kSquad}, {Item::row, kDetail}, {Item::row, kShadowFar}, {Item::row, kFilter}, {Item::standard}, {Item::done}},
+        [] {
+            std::vector<Item> all;
+            for (int i = kPresetRow; i < kEffectsDefault; ++i) all.push_back({Item::effect, i});
+            all.push_back({Item::standard}), all.push_back({Item::done});
+            return all;
+        }(),
+        {{Item::row, kResolution}, {Item::row, kWide}, {Item::row, kHud}, {Item::row, kExclusive}, {Item::row, kVSync}, {Item::row, kUnlock}, {Item::row, kCounter}, {Item::row, kRenderer}, {Item::row, kButtons}, {Item::done}},
+        {{Item::ours, kLock}, {Item::ours, kHorse}, {Item::ours, kMass}, {Item::ours, kMorale}, {Item::ours, kAllyBars}, {Item::ours, kSkip}, {Item::done}},
+        {{Item::ours, kCastleMap}, {Item::ours, kTreasureMap}, {Item::ours, kSounds}, {Item::ours, kHearing}, {Item::done}}};
+    return kItems[std::clamp(group, 0, static_cast<int>(kGroups) - 1)];
+}
+constexpr const char *kGroupNames[kGroups] = {"", "Camera", "Detail", "Effects", "System", "Battle", "Map and sound"};
+constexpr const char *kGroupTexts[kGroups] = {"", "How you see the battle, and what turns the camera.", "How far you see, how many soldiers, how finely drawn.", "Shadows, light, weather, colors and more.",
+                                              "Resolution, screen, frame rate and buttons.", "Your attacks, your horse, soldiers and morale.", "What the castle map shows, and the sounds of a battle."};
+constexpr int kFirstSettingsGroup = kBattleGroup, kSettingsGroups = 2;
+bool of_settings(int group) { return group >= kFirstSettingsGroup; }
+
+// Our two pages take turns, so that one can fade out while the other waits: each has the number of its group.
+int group_at(u32 page) { return std::clamp(static_cast<int>(ld32(kGroupAt + 4u * (page == static_cast<u32>(kEffectsPage)))), 0, static_cast<int>(kGroups) - 1); }
+u32 cursor_at(int group) { return kCursors + 8u * static_cast<u32>(group); }
+int cursor_of(int group) { return std::clamp(static_cast<int>(ld32(cursor_at(group))), 0, static_cast<int>(items_of(group).size()) - 1); }
+
+int label_of(const Item &i) {
+    switch (i.what) {
+    case Item::row: return i.n;
+    case Item::effect: return kLabelPreset + i.n;
+    case Item::ours: return kLabelOurs + i.n;
+    case Item::open: return kLabelGroups + i.n - 1;
+    case Item::standard: return kDefault;
+    default: return kDone;
+    }
+}
+std::string text_of(const Item &i, int group) {
+    switch (i.what) {
+    case Item::row: return text_of(i.n);
+    case Item::effect: return text_of_effect(i.n);
+    case Item::ours: return text_of_ours(i.n);
+    case Item::open: return kGroupTexts[i.n];
+    case Item::standard: return group == kEffectsGroup ? "All effects off, the original look." : "This page as at first.";
+    default: return of_settings(group) ? "Back to the settings." : group == kNames ? "Back to the options." : "Back to the graphics settings.";
+    }
+}
+
+// The choices of KO MORALE. The menu's own lettering has no numbers, the letters of the game's texts do.
+void draw_times(Texts &texts, int at, int y, int alpha) {
+    static constexpr const char *kTimes[] = {"1x", "2x", "3x", "4x", "5x", "Max"};
+    for (int i = 0; i < 6; ++i) texts.write(i == at ? std::string("\x1b" "C2") + kTimes[i] + "\x1b" "R" : std::string(kTimes[i]), 0xFC + 58 * i, y + 7, i == at ? 128 : 60, alpha, 14, 22);  // (C2: the green of the game's texts)
+}
+
+void draw_values(List &list, Texts &texts, u32 archive, const Item &item, int y, int alpha) {
+    const GraphicsSettings now = graphics_settings();
+    const auto slider = [&](int level) {
+        list.picture(archive, 0x89, 0x100, y + 10, alpha);  // MIN
+        list.picture(archive, 0x88, 0x22C, y + 10, alpha);  // MAX
+        list.picture(archive, 0x77, 0x12A, y + 4, alpha);
+        for (int i = 0; i <= level;) {
+            const bool four = i % 4 == 0 && i + 3 <= level;
+            list.picture(four ? kArt : archive, four ? kArtBars + i / 4 : 0x78 + i, 0x12A + 16 * i, y + 4, alpha);
+            i += four ? 4 : 1;
+        }
+    };
+    const auto words = [&](std::initializer_list<std::pair<Word, int>> choices, int which) {
+        int i = 0;
+        for (const auto &[word, x] : choices) list.picture(kArt, kArtWords + 2 * word + (i++ != which), x, y, alpha);
+    };
+    const auto choices = [&](const Choices &all, int which) { draw_choices(list, all, which, y, alpha); };
+    const auto off_on = [&](int on) { words({{kOff, 0x11C}, {kOn, 0x186}}, on); };
+    if (item.what == Item::effect) return choices(choices_of(item.n), choice_of(item.n, effects::get()));
+    if (item.what == Item::ours) {
+        const int value = now.*kOurSettings[item.n];
+        switch (item.n) {
+        case kMorale: return draw_times(texts, value - 1, y, alpha);
+        case kHorse: return choices({kOff, kStick, kDpad}, value);
+        case kSounds: return choices({kNormal, kMedium, kHigh, kUltra}, value);
+        case kHearing: return choices({kNormal, kMedium, kHigh, kUltra}, value - 1);
+        case kStickCamera: return choices({kOff, kSlow, kNormal, kFast}, value);
+        default: return off_on(value != 0);
+        }
+    }
+    if (item.what != Item::row) return;
+    switch (item.n) {
+    case kView: slider(distance_level(now.view_distance)); break;
+    case kTroop: slider(distance_level(now.soldier_distance)); break;
+    case kFov: slider(fov_level(now.field_of_view)); break;
+    case kCamera: slider(height_level(now.camera_height)); break;
+    case kSoldiers: slider(on_screen_level(now.on_screen)); break;
+    case kSquad: words({{kNormal, 0x11C}, {kLarge, 0x18E}, {kHuge, 0x1F2}}, now.squad_size / 10); break;
+    case kDetail: choices({kUltra, kHigh, kMedium, kLow}, now.soldier_detail); break;
+    case kResolution: slider(4 * scale() - 1); break;
+    case kWide:
+        list.picture(archive, widescreen_wanted() ? 0x24 : 0x33, 0x12C, y - 2, alpha);
+        list.picture(archive, widescreen_wanted() ? 0x34 : 0x25, 0x1AC, y - 2, alpha);
+        break;
+    case kVSync: off_on(now.v_sync); break;
+    case kUnlock: choices({kOff, kLow, kMedium, kHigh}, unlock_choice(now)); break;
+    case kCounter: off_on(now.fps_counter); break;
+    case kShadowFar: words({{kNormal, 0x11C}, {kLarge, 0x18E}, {kHuge, 0x1F2}}, now.shadow_distance); break;
+    case kFilter: choices({kOff, kLow, kMedium, kHigh, kUltra}, now.texture_filter); break;
+    case kExclusive: off_on(now.exclusive); break;
+    case kRenderer: words({{kDirectX, 0x11C}, {kVulkan, 0x1B6}}, now.renderer); break;
+    case kButtons: words({{kAuto, 0x11C}, {kPs, 0x18E}, {kXbox, 0x1F2}}, now.buttons); break;
+    case kHud: words({{kLarge, 0x11C}, {kMedium, 0x17E}, {kSmall, 0x1F2}}, hud_choice()); break;
+    default: break;
+    }
+}
+
+u32 draw_group(u32 s) {
+    List list;
+    const u32 archive = ld32(s);
+    if (!art_ready(archive)) return list.end();
+    const int group = group_at(ld32(s + 0x28u));
+    const std::vector<Item> &items = items_of(group);
+    const int rows = static_cast<int>(items.size()), chosen = cursor_of(group), top = top_of(cursor_at(group) + 4u, rows);
+    const Fade f = fade_of(s, 478);
+    Texts texts(list);
+    for (int i = 0; i < std::min(kShown, rows); ++i) {
+        const Item &item = items[static_cast<std::size_t>(top + i)];
+        const int y = shown_y(i);
+        const bool here = top + i == chosen;
+        if (item.what == Item::done) list.bar_colour(3);  // green, as on the game's pages
+        if (f.settled) list.bar(-0xC2, y, i, here);
+        list.picture(kArt, label_picture(label_of(item), here), std::min(30, f.start - 48 * i), y, f.label);
+        if (item.what < Item::open) list.line(y + 29, f.all);
+        draw_values(list, texts, archive, item, y, f.all);
+    }
+    texts.end();
+    list.bar_colour(0);
+    std::string turn;
+    if (group != kNames) {
+        const int first = of_settings(group) ? kFirstSettingsGroup : 1, many = of_settings(group) ? kSettingsGroups : kFirstSettingsGroup - 1;
+        turn = std::string(effects::xbox_buttons() ? "LB/RB: " : "L1/R1: ") + kGroupNames[group] + " (" + std::to_string(group - first + 1) + " of " + std::to_string(many) + ")";
+    }
+    explain(list, text_of(items[static_cast<std::size_t>(chosen)], group), turn.empty() ? nullptr : turn.c_str(), f.all);
+    return list.end();
+}
+
+// The game's SETTINGS page with the names of our groups between its last row and DONE: its labels (pictures 9 to 15) and the five difficulties
+// (31 to 35 chosen, 46 to 50 not), drawn as 6C0170 does. Its own cursor is s + 520.
+constexpr u32 kSettingsRow = 0x520u;
+constexpr int kLastSetting = 5, kSettingsDone = 6, kDoneRow = kSettingsDone + kSettingsGroups;
+static_assert(kDoneRow + 1 == kShown);
+
+u32 draw_settings(u32 s) {
+    List list;
+    const u32 archive = ld32(s);
+    if (!art_ready(archive)) {
+        list.call(kDrawSettings, {static_cast<int>(s)});
+        return list.end();
+    }
+    if (ld32(s + 0x20u) & 1u) st32(kOnOurs, ld32(kReturn));  // from one of our groups: on its name again
+    else if (ld32(s + 0x28u) == ld32(s + 0x2Cu)) st32(kReturn, 0);
+    const int ours = std::clamp(static_cast<int>(ld32(kOnOurs)), 0, kSettingsGroups);
+    const int cursor = static_cast<int>(ld32(s + kSettingsRow)), chosen = ours ? kLastSetting + ours : cursor == kSettingsDone ? kDoneRow : cursor;
+    const Fade f = fade_of(s, 478);
+    for (int i = 0; i <= kDoneRow; ++i) {
+        const int y = shown_y(i), x = std::min(30, f.start - 48 * i);
+        if (i == kDoneRow) list.bar_colour(3);
+        if (f.settled) list.bar(-0xC2, y, i, i == chosen);
+        if (i > kLastSetting && i < kDoneRow) {
+            list.picture(kArt, label_picture(kLabelGroups + kFirstSettingsGroup - 1 + i - kLastSetting - 1, i == chosen), x, y, f.label);
+            continue;
+        }
+        list.picture(archive, 9 + (i == kDoneRow ? kSettingsDone : i), x, y, f.label, i == chosen ? 128 : 56);
+        if (i) continue;
+        list.line(y + 29, f.all);
+        static constexpr int kWidths[5] = {0x50, 0x40, 0x58, 0x40, 0x48};
+        for (int n = 0, across = 0xF2; n < 5; across += kWidths[n++]) list.picture(archive, (n == static_cast<int>(ld8(0x00501321u)) ? 0x1F : 0x2E) + n, across, y + 2, f.all);
+    }
+    list.bar_colour(0);
+    if (ours) explain(list, kGroupTexts[kFirstSettingsGroup + ours - 1], nullptr, f.all);
+    return list.end();
+}
+
+struct Buttons {
+    u32 pressed, repeated;
+    Buttons() : pressed(ld32(0x0036D3BCu) & 0xFFFFu), repeated(ld32(0x0036D3BCu) >> 16) {}
+};
+constexpr u32 kStart = 0x8, kUp = 0x10, kRight = 0x20, kDown = 0x40, kLeft = 0x80, kL1 = 0x400, kR1 = 0x800, kTriangle = 0x1000, kCross = 0x4000;
+
+void go_to(List &list, u32 s, int page, int row, int sound) {
+    st32(s + 0x2Cu, static_cast<u32>(page));
+    st32(s + 0x20u, ld32(s + 0x20u) | 2u);
+    list.call(0x00268A70u, {});                      // the heading leaves
+    list.call(0x00268060u, {row, 0x200, 0x20, 0, 0});  // the bar starts on that row
+    list.sound(sound);
+}
+
+// To one of our groups: on whichever of our two pages is not shown now.
+void go_group(List &list, u32 s, int group, int sound) {
+    const int page = ld32(s + 0x28u) == static_cast<u32>(kPage) ? kEffectsPage : kPage;
+    st32(kGroupAt + 4u * (page == kEffectsPage), static_cast<u32>(group));
+    go_to(list, s, page, cursor_of(group) - top_of(cursor_at(group) + 4u, static_cast<int>(items_of(group).size())), sound);
+}
+// Out of a group: to the names it stands with.
+void leave_group(List &list, u32 s, int group, int sound) {
+    if (group == kNames) return go_to(list, s, 0, kMainRow, sound);
+    if (!of_settings(group)) {
+        st32(cursor_at(kNames), static_cast<u32>(group - 1));
+        return go_group(list, s, kNames, sound);
+    }
+    const int n = group - kFirstSettingsGroup + 1;
+    st32(kReturn, static_cast<u32>(n));
+    go_to(list, s, kSettingsPage, kLastSetting + n, sound);
+}
+
+u32 input_main(u32 s) {
+    List list;
+    const Buttons b;
+    const u32 archive = ld32(s);
+    const bool ours = art_ready(archive) && !ld32(s + 8u) && !ld32(s + 0xCu) && !ld32(s + 0x10u);
+    const int row = static_cast<int>(ld32(s + 0x30u));
+    int next = -1;
+    if (ours && b.repeated & kUp) next = row == 0 ? kMainRow : row == kMainRow ? kMainRow - 1 : -1;
+    else if (ours && b.repeated & kDown) next = row == kMainRow - 1 ? kMainRow : row == kMainRow ? 0 : -1;
+    const bool enter = ours && next < 0 && row == kMainRow && !(b.repeated & (kUp | kDown)) && b.pressed & kCross;
+    if (next < 0 && !enter) {
+        list.call(kInputMain, {static_cast<int>(s)});
+        return list.end();
+    }
+    list.call(0x00268950u, {static_cast<int>(archive), 1});
+    if (enter) {
+        for (int g = 0; g < kFirstSettingsGroup; ++g) st32(cursor_at(g), 0), st32(cursor_at(g) + 4u, 0);
+        go_group(list, s, kNames, 1);
+    } else {
+        st32(s + 0x30u, static_cast<u32>(next));
+        list.sound(0);
+    }
+    return list.end();
+}
+
+u32 input_settings(u32 s) {
+    List list;
+    const Buttons b;
+    const bool ready = art_ready(ld32(s));
+    const u32 cursor = ld32(s + kSettingsRow);
+    const int ours = ready ? std::clamp(static_cast<int>(ld32(kOnOurs)), 0, kSettingsGroups) : 0;
+    const auto to_game = [&](int row) {
+        st32(kOnOurs, 0);
+        st32(s + kSettingsRow, static_cast<u32>(row));
+        list.sound(0);
+    };
+    const auto to_ours = [&](int n) {
+        st32(kOnOurs, static_cast<u32>(n));
+        list.sound(0);
+    };
+    if (!ours) {
+        if (ready && b.repeated & kUp && cursor == kSettingsDone) {
+            to_ours(kSettingsGroups);
+        } else if (ready && !(b.repeated & kUp) && b.repeated & kDown && cursor == kLastSetting) {
+            to_ours(1);
+        } else {
+            list.call(kInputSettings, {static_cast<int>(s)});
+            return list.end();
+        }
+    } else if (b.repeated & kUp) {
+        if (ours == 1) to_game(kLastSetting);
+        else to_ours(ours - 1);
+    } else if (b.repeated & kDown) {
+        if (ours == kSettingsGroups) to_game(kSettingsDone);
+        else to_ours(ours + 1);
+    } else if (b.pressed & kCross) {
+        st32(cursor_at(kFirstSettingsGroup + ours - 1), 0);
+        st32(cursor_at(kFirstSettingsGroup + ours - 1) + 4u, 0);
+        go_group(list, s, kFirstSettingsGroup + ours - 1, 1);
+        return list.end();
+    } else if (b.pressed & kStart) {
+        to_game(kSettingsDone);
+    } else if (b.pressed & kTriangle) {
+        st32(kOnOurs, 0);
+        list.call(kInputSettings, {static_cast<int>(s)});  // back, and its own changes taken back
+        return list.end();
+    }
+    list.call(0x00268950u, {static_cast<int>(ld32(s)), 8});  // the heading
+    return list.end();
+}
+
+// `once`: cross, which goes round; the arrows stop at the ends
+bool change_ours(int n, int step, bool once) {
+    GraphicsSettings now = graphics_settings();
+    int &value = now.*kOurSettings[n];
+    const int first = kOurFirst[n], last = kOurLast[n], want = once ? (value < last ? value + 1 : first) : std::clamp(value + step, first, last);
+    if (want == value) return false;
+    value = want;
+    set_graphics_settings(now);
+    return true;
+}
+
+// DEFAULT: the page it stands on, and nothing else.
+void as_at_first(int group) {
+    if (group == kEffectsGroup) return effects::set({});
+    const GraphicsSettings first;
+    GraphicsSettings now = graphics_settings();
+    if (group == kCameraGroup) {
+        now.field_of_view = first.field_of_view, now.camera_height = first.camera_height;
+        for (const Ours n : {kStickCamera, kInvert, kCenter}) now.*kOurSettings[n] = first.*kOurSettings[n];
+    } else if (group == kDetailGroup) {
+        now.view_distance = first.view_distance, now.soldier_distance = first.soldier_distance, now.on_screen = first.on_screen, now.squad_size = first.squad_size;
+        now.soldier_detail = first.soldier_detail, now.shadow_distance = first.shadow_distance, now.texture_filter = first.texture_filter;
+    }
+    set_graphics_settings(now);
+}
+
+u32 input_group(u32 s) {
+    List list;
+    if (!art_ready(ld32(s))) {
+        go_to(list, s, 0, kMainRow, 2);
+        return list.end();
+    }
+    const int group = group_at(ld32(s + 0x28u));
+    const std::vector<Item> &items = items_of(group);
+    if (of_settings(group)) list.call(0x00268950u, {static_cast<int>(ld32(s)), 8});
+    else list.call(0x00268950u, {static_cast<int>(kArt), kArtHeading});
+    const Buttons b;
+    const int rows = static_cast<int>(items.size()), at = cursor_of(group);
+    const Item item = items[static_cast<std::size_t>(at)];
+    const auto choose = [&](int next) {
+        st32(cursor_at(group), static_cast<u32>(next));
+        show_row(cursor_at(group) + 4u, next, rows);
+        list.sound(0);
+    };
+    if (b.repeated & (kUp | kDown)) {
+        choose((at + (b.repeated & kUp ? rows - 1 : 1)) % rows);
+    } else if (b.repeated & (kLeft | kRight)) {
+        const int step = b.repeated & kLeft ? -1 : 1;
+        if (item.what == Item::row ? change(item.n, step) : item.what == Item::effect ? change_effect(item.n, step) : item.what == Item::ours && change_ours(item.n, step, false)) list.sound(0);
+    } else if (b.pressed & (kL1 | kR1) && group != kNames) {
+        const int first = of_settings(group) ? kFirstSettingsGroup : 1, many = of_settings(group) ? kSettingsGroups : kFirstSettingsGroup - 1;
+        go_group(list, s, first + (group - first + (b.pressed & kL1 ? many - 1 : 1)) % many, 0);
+    } else if (b.pressed & kTriangle) {
+        leave_group(list, s, group, 2);
+    } else if (b.pressed & (kCross | kStart) && item.what == Item::done) {
+        leave_group(list, s, group, 1);
+    } else if (b.pressed & kStart) {
+        choose(rows - 1);
+    } else if (b.pressed & kCross && item.what == Item::open) {
+        go_group(list, s, item.n, 1);
+    } else if (b.pressed & kCross && item.what == Item::ours) {
+        if (change_ours(item.n, 1, true)) list.sound(0);
+    } else if (b.pressed & kCross && item.what == Item::standard) {
+        as_at_first(group);
+        list.sound(1);
+    }
+    return list.end();
+}
+
+// ---- IMPORT: the saves found on this PC, then OTHER FILE and DONE. The cursor counts the saves; from kAfterSaves on it is one of the two rows after them, so
+// that it stays there while more saves are found.
+// Eight rows here: nine full of letters were 666 pieces of the 658 a frame has room for (its count: 3917C0, 70 bytes each), and the heading was gone.
+constexpr int kImportShown = 8;
+constexpr int kAfterSaves = 0x1000;
+std::string g_said;  // what came of the last choice, until the cursor moves
+
+int import_cursor(int saves) {
+    const int at = static_cast<int>(ld32(kImportRow));
+    return at >= kAfterSaves ? saves + std::min(at - kAfterSaves, 1) : std::clamp(at, 0, saves);
+}
+int import_top(int rows, int chosen) {
+    const int most = std::max(0, rows - kImportShown), top = std::clamp(static_cast<int>(ld32(kImportTop)), 0, most);
+    return std::clamp(std::clamp(top, std::max(0, chosen + 1 + (chosen + 1 < rows) - kImportShown), std::max(0, chosen - 1)), 0, most);
+}
 
 u32 draw_import(u32 s) {
     List list;
@@ -1257,17 +1328,17 @@ void frame() {
 
 // System call 0xA0, made by our routines: the list of what they call then.
 u32 calls(u32 s, u32 kind) {
-    const bool second = ld32(s + 0x28u) == static_cast<u32>(kEffectsPage), settings = ld32(s + 0x28u) == static_cast<u32>(kSettingsPage);
+    const bool settings = ld32(s + 0x28u) == static_cast<u32>(kSettingsPage);
     if (kind == kMainDraw && ld32(kImport)) {
         if (ld32(kImport) == 1 && ld32(s + 0x20u) & 1u) return open_import(s);
         st32(kImport, 0);  // (OPTIONS itself was chosen this time)
     }
-    if (kind >= kPageDraw && !settings && !second && ld32(kImport) == 2) return kind == kPageDraw ? draw_import(s) : input_import(s);
+    if (kind >= kPageDraw && !settings && ld32(kImport) == 2) return kind == kPageDraw ? draw_import(s) : input_import(s);
     switch (kind) {
     case kMainDraw: return draw_main(s);
     case kMainInput: return input_main(s);
-    case kPageDraw: return settings ? draw_settings(s) : second ? draw_effects(s) : draw_page(s);
-    default: return settings ? input_settings(s) : second ? input_effects(s) : input_page(s);
+    case kPageDraw: return settings ? draw_settings(s) : draw_group(s);
+    default: return settings ? input_settings(s) : input_group(s);
     }
 }
 

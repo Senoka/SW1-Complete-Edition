@@ -2,6 +2,23 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3.8](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.8), 2026-12-31
+
+### Added
+
+- **KO MORALE** (OPTIONS > SETTINGS > BATTLE, 1x at first): how much morale your army gets for every 50 KOs, 1x to 5x or Max. 1x is the original game: a tenth of one morale step. Max fills the morale at once. It counts for every officer on your side who reaches 50 KOs, as in the original.
+
+### Changed
+
+- **The settings are sorted.** GRAPHICS opens with four names: CAMERA, DETAIL, EFFECTS and SYSTEM. SETTINGS has BATTLE and MAP AND SOUND under the game's own rows. Cross opens one, Triangle goes back, L1/R1 go on to the next one.
+- RIGHT STICK, INVERT CAMERA and CENTER CAMERA moved from SETTINGS to GRAPHICS > CAMERA.
+- DEFAULT sets only the page you are on.
+- Triangle on the BATTLE and MAP AND SOUND pages keeps your changes, as in GRAPHICS.
+
+### Good to know
+
+- Quick saves (F5) from older versions can't be loaded. Saves on the memory card are not affected.
+
 ## [1.3.7](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.7), 2026-12-31
 
 ### Added
