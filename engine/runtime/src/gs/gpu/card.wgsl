@@ -123,7 +123,15 @@ fn flat_corner(p: u32, n: u32) -> QuickCorner {
     let box_hi = vec2<f32>(f32((hi & 0xFFFFu) + 1u), f32((hi >> 16u) + 1u)) * size;
     let right = n == 1u || n == 2u || n == 4u;
     let low = n == 2u || n == 4u || n == 5u;
-    let at = select(max(first, box_lo), min(end, box_hi), vec2<bool>(right, low));
+    let from_ = max(first, box_lo);
+    let to_ = min(end, box_hi);
+    if (any(from_ >= to_)) {
+        // Nothing of it is left. FPS UNLOCK gives a sprite that has gone out of the picture the box of one dot far away (gpu/tape.inl): from there back to the
+        // sprite's own end it would fill the screen (life bars and names of people beside the picture, 1.3.4 and 1.3.5).
+        out.at = vec4<f32>(-2.0, -2.0, 0.5, 1.0);
+        return out;
+    }
+    let at = select(from_, to_, vec2<bool>(right, low));
     // how far along the sprite this place is, and how far a sample may be
     let half_texel = 0.5 / max(texels, vec2<f32>(0.000001));
     let there = select((at / size - 0.5 - start) / span, (at / size - start) / span - half_texel, both);

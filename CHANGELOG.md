@@ -2,6 +2,12 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3.6](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.6), 2026-12-31
+
+### Fixed
+
+- **No more flickering coloured bars with FPS UNLOCK on.** Since 1.3.4, red, green or black bands could flash across the screen when the life bar or name of someone just left the picture. Thanks to Noireys for the video and the log (issue 4).
+
 ## [1.3.5](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.5), 2026-12-31
 
 ### Added
