@@ -2,6 +2,16 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3.3](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.3), 2026-12-30
+
+### Added
+
+- **Okuni's own scenes in Dance of Kyoto (Keiji).** Her entrance and her retreat, with her lines, were finished on the disc but switched off. They play now, after her dance and her talk with Keiji. Thanks to Sachi for asking.
+
+### Good to know
+
+- Quick saves (F5) from older versions can't be loaded. Saves on the memory card are not affected.
+
 ## [1.3.2](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.2), 2026-12-30
 
 ### Fixed

@@ -371,6 +371,29 @@ def bars_section():
     return place(at, assemble(at, code)) + [word(0x00236904, j(at)), word(0x00236908, NOP)]
 
 
+def okuni_section():
+    """Okuni's scenes in Kyoto (battle 2C, Keiji's second), the only battle where she is an enemy. Her entrance is made and allowed there, but the script's first
+    commands mark it as shown already (173E80; her place among the officers is 3): not for her now. But it waits (190B88: an enemy officer attacks) for the
+    script's event 13, her dance and her talk with Keiji, which end with "...a lesson in manners": her line in the entrance goes on from there. And who is beaten gets what the table of battles
+    says (2DB760: 0 nothing, 1 retreat, 2 death): it says 0 for her, now 1. In Free Mode too, where the game else takes death: she talks to Keiji right after."""
+    KYOTO, OKUNI, PLACE, A1, S0 = 0x2C, 7, 0x00522820 + 3 * 0x70, 5, 16
+    srav = lambda rd, rt, rs: rs << 21 | rt << 16 | rd << 11 | 7
+    andi = lambda rt, rs, imm: i_type(12, rs, rt, imm)
+    at = WHISTLE + 0x140
+    code = [lui(AT, 0x52), lw(V1, 0x1460, AT), addiu(V0, 0, KYOTO), (bne, V1, V0, 'game'), NOP, lui(V0, PLACE >> 16), addiu(V0, V0, PLACE & 0xFFFF), (bne, S0, V0, 'game'), NOP,
+            j(0x00173FC8), NOP, 'game', lw(A0, 0x6C, S0), j(0x00173FA0), lui(V1, 1)]
+    meet = WHISTLE + 0x1C0
+    wait = [lui(AT, 0x52), lw(V1, 0x1460, AT), addiu(V0, 0, KYOTO), (bne, V1, V0, 'game'), NOP, lui(V0, PLACE >> 16), addiu(V0, V0, PLACE & 0xFFFF), (bne, S0, V0, 'game'), NOP,
+            lw(V1, 0x145C, AT), lw(V1, 4 + 4 * 13, V1), lw(V1, 0, V1), andi(V1, V1, 2), (bne, V1, 0, 'game'), NOP, j(0x00190BE0), NOP,
+            'game', lw(A0, 0x6C, S0), j(0x00190B90), lui(V1, 1)]
+    then = WHISTLE + 0x180
+    beaten = [andi(V0, V0, 3), addiu(V1, 0, OKUNI), (bne, A1, V1, 'game'), NOP, lui(AT, 0x52), lw(V1, 0x1460, AT), addiu(A0, 0, KYOTO), (bne, V1, A0, 'game'), NOP,
+              j(0x002DB818), addiu(V0, 0, 1), 'game', j(0x002DB7D4), NOP]
+    return (place(at, assemble(at, code)) + [word(0x00173F98, j(at)), word(0x00173F9C, NOP)]
+            + place(meet, assemble(meet, wait)) + [word(0x00190B88, j(meet)), word(0x00190B8C, NOP)]
+            + place(then, assemble(then, beaten)) + [word(0x002DB7CC, j(then)), word(0x002DB7D0, srav(V0, V1, V0))])
+
+
 # The routines behind the wrappers whose place was guessed from the middle of what they had drawn; each wrapper names its mode twice, 16 bytes apart.
 HUD_PARTS = {0x000F141C: 1, 0x000F15CC: 2, 0x000F177C: 3, 0x000F1854: 4, 0x000F192C: 5, 0x000F1A04: 6, 0x000F1ADC: 7, 0x000F1BB4: 8}
 
