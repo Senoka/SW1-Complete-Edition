@@ -33,6 +33,8 @@ struct CardJob {
 // A pipeline: depth test (2 bits), depth written, minus, alpha kept, pixels without depth afterwards, mipmaps, the card's own textures, colour kept, a glow by the
 // alpha that is there (Cs * Ad + Cd, drawn twice with half of it: that alpha goes up to twice the whole)
 enum CardKey : std::uint32_t { kCardZTest = 3, kCardZWrite = 4, kCardMinus = 8, kCardKeepAlpha = 16, kCardSoft = 32, kCardMip = 64, kCardQuick = 128, kCardKeepColor = 256, kCardByAlpha = 512, kCardKeys = 1024, kCardNever = 1024, kCardFail = 3u << 11 };
+constexpr std::uint32_t kCardFlat = 1u << 13;  // of a run: quick sprites, six corners each, counted from kFlatCorners on (no program of its own: vs_quick, flat_corner)
+constexpr std::uint32_t kFlatCorners = 0x40000000u;
 constexpr std::uint32_t kCardNo = ~0u;
 
 bool g_card_on = false, g_card_group_stale = true, g_card_into_stale = true;  // (rebuild_group: a buffer is another one)
@@ -648,9 +650,10 @@ bool card_batch(std::uint32_t prims) {
             for (int j = 0, n = card_passes(k, pass); j < n; ++j) all = card_has(pass[j]) && all;
         if (!all) return no("its program is being made");
     }
+    static const bool lines = os::env("PS2_CARD_LINES") != "0";
     for (std::uint32_t i = 0; i < prims; ++i)
-        if ((b.prims[i * kPrimWords + 1] & kKindMask) > 1u) return no("lines and points");
-    // Which way each shape goes, if its texture is one of the card's: triangles the quick way, upright rectangles (vs_card) too when vs_quick can do them, sprites never. A texture no quick shape
+        if ((b.prims[i * kPrimWords + 1] & kKindMask) > (lines ? 2u : 1u)) return no("lines and points");
+    // Which way each shape goes, if its texture is one of the card's: triangles the quick way, upright rectangles (vs_card) and sprites too when vs_quick can do them. A texture no quick shape
     // reads is not unpacked.
     enum Way : std::uint8_t { kExact, kRectangle, kTriangle };
     // Where a palette has no entry that fails the alpha test, what fails is nothing: such shapes need no second time, and their set-ups can share one draw call (soldiers and most of the land).
@@ -673,7 +676,14 @@ bool card_batch(std::uint32_t prims) {
         if (solid[rec[0]] < 256 && ((rec[1] & kKindMask) || std::min({rec[12] >> 24, rec[13] >> 24, rec[14] >> 24}) < solid[rec[0]])) solid[rec[0]] = 256;
         const auto same = [&](int x, int y) { return rec[x] == rec[y]; };
         Way way = kTriangle;
-        if (rec[1] & (kKindMask | kUpscaledSource)) way = kExact;
+        if ((rec[1] & (kKindMask | kUpscaledSource)) == 1u) {  // a sprite: flat_corner does those with art of the game's own that is smoothed, and plain ones
+            static const bool flats = os::env("PS2_CARD_FLAT") != "0";
+            float f[4];
+            std::memcpy(f, rec + 4, sizeof f);
+            const std::uint32_t psm = s[14];
+            const bool art = psm == PSMT8 || psm == PSMT4 || psm == 0x1Bu || psm == 0x24u || psm == 0x2Cu;
+            way = flats && f[2] > 0.0f && f[3] > 0.0f && !(mip && b.mips[rec[0] * kMipWords]) && (!(s[0] & 2u) || ((s[0] & 16u) && (s[0] & 16384u) && art)) ? kRectangle : kExact;
+        } else if (rec[1] & (kKindMask | kUpscaledSource)) way = kExact;
         else if (g_scale > 1 && (s[0] & 2u) && !((rec[25] | rec[26]) << 1) && (same(5, 7) || same(7, 9) || same(9, 5)) && (same(4, 6) || same(6, 8) || same(8, 4))) {
             // (vs_quick does these when their texels run along the sides, all at one distance)
             float f[24];
@@ -725,7 +735,7 @@ bool card_batch(std::uint32_t prims) {
     const std::uint32_t textures_offset = arena_append(textures.data(), textures.size() * 4);
     const auto key_of_shape = [&](std::uint32_t i) {
         const std::uint32_t setup = b.prims[i * kPrimWords], key = keys[setup];
-        return ways[i] == kExact || textures[setup] == kCardNo ? key : (key & ~static_cast<std::uint32_t>(kCardMip)) | kCardQuick;
+        return ways[i] == kExact || textures[setup] == kCardNo ? key : (key & ~static_cast<std::uint32_t>(kCardMip)) | kCardQuick | ((b.prims[i * kPrimWords + 1] & kKindMask) ? kCardFlat : 0u);
     };
     CardJob job;
     struct Box {
@@ -776,7 +786,7 @@ bool card_batch(std::uint32_t prims) {
             i = end - 1;
         }
         std::uint32_t pass[2];
-        for (int k = 0, n = card_passes(key, pass); k < n; ++k) job.runs.push_back({from, i - from, pass[k]});
+        for (int k = 0, n = card_passes(key, pass); k < n; ++k) job.runs.push_back({from, i - from, pass[k] | (key & kCardFlat)});
         if (g_card_tell && i < prims) {  // why it ends here
             const std::uint32_t next = key_of_shape(i);
             ++g_card_tell[next == key ? 3 : ((next ^ key) & ~static_cast<std::uint32_t>(kCardQuick | kCardMip)) ? 2 : ways[i] == kExact || ways[from] == kExact ? 0 : 1];
@@ -898,6 +908,10 @@ void card_plan(bool together) {
             const Range picture = pages(j.fbp, j.fbw, j.fpsm, 0, 0, static_cast<int>((right - 1) / g_scale), static_cast<int>((low - 1) / g_scale));
             const Range depth = pages(j.zbp, j.fbw, j.zpsm, 0, 0, static_cast<int>((right - 1) / g_scale), static_cast<int>((low - 1) / g_scale));
             if (!place.overlaps(picture.lo, picture.hi) && !place.overlaps(depth.lo, depth.hi) && picture.hi <= kMemorySize && depth.hi <= kMemorySize) continue;
+            static const std::uint64_t why = static_cast<std::uint64_t>(std::atoll(os::env("PS2_CARD_SUBMITS").c_str()));
+            if (why && frame_count() >= why)
+                std::fprintf(stderr, "[card] command %zu (%s, pages %X to %X) ends a group of %zu: picture %llX to %llX, depth %llX to %llX%s\n", at, c.pipeline == kUpload ? "upload" : "palette", c.lo, c.hi, group.size(),
+                             static_cast<unsigned long long>(picture.lo >> 13), static_cast<unsigned long long>(picture.hi >> 13), static_cast<unsigned long long>(depth.lo >> 13), static_cast<unsigned long long>(depth.hi >> 13), j.depth ? "" : " (not used)");
         }
         finish();
     }
@@ -969,9 +983,9 @@ void card_encode(WGPUCommandEncoder enc, const CardJob &job, int stamp = -1) {
     wgpuRenderPassEncoderSetScissorRect(pass, job.x, job.y, job.w, job.h);
     std::uint32_t key = kCardNo;
     for (const CardRun &r : job.runs) {
-        if (r.key != key) wgpuRenderPassEncoderSetPipeline(pass, g_card_pipelines[key = r.key].load(std::memory_order_relaxed));
-        const std::uint32_t corners = r.key & kCardQuick ? 3 : 6;
-        wgpuRenderPassEncoderDraw(pass, r.count * corners, 1, r.first * corners, 0);
+        if ((r.key & ~kCardFlat) != key) wgpuRenderPassEncoderSetPipeline(pass, g_card_pipelines[key = r.key & ~kCardFlat].load(std::memory_order_relaxed));
+        const std::uint32_t corners = (r.key & (kCardQuick | kCardFlat)) == kCardQuick ? 3 : 6;
+        wgpuRenderPassEncoderDraw(pass, r.count * corners, 1, r.first * corners + (r.key & kCardFlat ? kFlatCorners : 0u), 0);
     }
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
@@ -1007,7 +1021,7 @@ void card_encode(WGPUCommandEncoder enc, const CardJob &job, int stamp = -1) {
         };
         for (const CardRun &r : job.runs) {
             if (!(r.key & kCardZWrite) || (r.key & (kCardKeepAlpha | kCardKeepColor)) == (kCardKeepAlpha | kCardKeepColor)) continue;
-            const int want = r.key & kCardQuick ? 0 : r.key & kCardMip ? 2 : 1;
+            const int want = r.key & kCardFlat ? 1 : r.key & kCardQuick ? 0 : r.key & kCardMip ? 2 : 1;
             if (want == current && count && r.first == first + count) {
                 count += r.count;
                 continue;

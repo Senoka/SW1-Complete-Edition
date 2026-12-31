@@ -56,6 +56,20 @@ fn vs_card(@builtin(vertex_index) i: u32) -> CardCorner {
     let hi = data[p + 3u];
     let right = n == 1u || n == 2u || n == 4u;
     let low = n == 2u || n == 4u || n == 5u;
+    if ((data[p + 1u] & 0xFFu) == 2u) {
+        // A line (the rays of a musou): a narrow strip along it instead of its box, which can be as large as the picture. The console draws one pixel a step, the
+        // nearest one, so a pixel reaches from half a one before the line to one and a half after it; shade_at finds the right ones in the strip.
+        let one = vec2<f32>(x[0], y[0]);
+        let two = vec2<f32>(x[1], y[1]);
+        let way = two - one;
+        let flat_ = abs(way.x) >= abs(way.y);
+        let long_ = max(max(abs(way.x), abs(way.y)), 0.0625);
+        let along = select(-2.0 / long_, 1.0 + 2.0 / long_, right);
+        let beside = select(-1.0, 2.0, low);
+        let at = one + way * along + select(vec2<f32>(beside, 0.0), vec2<f32>(0.0, beside), flat_);
+        out.at = card_place(at.x * f32(SCALE), at.y * f32(SCALE), f32(data[p + 24u]));
+        return out;
+    }
     out.at = card_place(f32(select(lo & 0xFFFFu, (hi & 0xFFFFu) + 1u, right) * SCALE), f32(select(lo >> 16u, (hi >> 16u) + 1u, low) * SCALE), f32(data[p + 24u]));
     return out;
 }
@@ -79,8 +93,68 @@ struct QuickCorner {
     @location(6) @interpolate(flat) own: vec4<f32>,  // the texels an upright rectangle keeps to: across from, to, down from, to
 }
 
+// A sprite the quick way: menus are made of them, many as large as the picture. Six corners. What shade_at (gs.wgsl) works out for every sample is worked out here at
+// the corners instead: which samples it covers, where in its art each one is, and how far it may read. Upright, not turned round, its texels given as they are (F_FST).
+const FLAT: u32 = 0x40000000u;  // the corners of these are counted from here on (card.inl, kCardFlat)
+fn flat_corner(p: u32, n: u32) -> QuickCorner {
+    var out: QuickCorner;
+    if (card_hidden(p)) {
+        out.at = vec4<f32>(-2.0, -2.0, 0.5, 1.0);
+        return out;
+    }
+    let s = prm(2u) + data[p] * SETUP_WORDS;
+    let flags = data[s];
+    let size = f32(SCALE);
+    let start = vec2<f32>(fat(p + 4u), fat(p + 5u));
+    let span = vec2<f32>(fat(p + 6u), fat(p + 7u));
+    let fine = vec2<bool>((data[p + 1u] & 0x4000u) != 0u, (data[p + 1u] & 0x8000u) != 0u);
+    let a = vertex_tex(p, 0u);
+    let b = vertex_tex(p, 1u);
+    let texels = abs(b.xy - a.xy) / 16.0;
+    let textured = (flags & F_TME) != 0u;
+    let shrunk = vec2<bool>(textured && texels.x > span.x * 1.02 && texels.x > 1.0, textured && texels.y > span.y * 1.02 && texels.y > 1.0);
+    let both = vec2<bool>(fine.x && shrunk.x, fine.y && shrunk.y);
+    // the samples it covers, within its box
+    let first = select(ceil(start) * size, ceil(start * size), fine);
+    let end = select(ceil(start + span) * size, ceil((start + span) * size), fine);
+    let lo = data[p + 2u];
+    let hi = data[p + 3u];
+    let box_lo = vec2<f32>(f32(lo & 0xFFFFu), f32(lo >> 16u)) * size;
+    let box_hi = vec2<f32>(f32((hi & 0xFFFFu) + 1u), f32((hi >> 16u) + 1u)) * size;
+    let right = n == 1u || n == 2u || n == 4u;
+    let low = n == 2u || n == 4u || n == 5u;
+    let at = select(max(first, box_lo), min(end, box_hi), vec2<bool>(right, low));
+    // how far along the sprite this place is, and how far a sample may be
+    let half_texel = 0.5 / max(texels, vec2<f32>(0.000001));
+    let there = select((at / size - 0.5 - start) / span, (at / size - start) / span - half_texel, both);
+    var least = vec2<f32>(-1000000.0);
+    var most = vec2<f32>(1000000.0);
+    if (SCALE > 1u) {
+        least = select((ceil(start) - start) / span, vec2<f32>(0.0), both);
+        most = select((max(ceil(start), ceil(start + span) - 1.0) - start) / span, vec2<f32>(1000000.0), both);
+    }
+    most = select(most, min(most, 1.0 - 2.0 * half_texel), shrunk);
+    let u = a.xy + (b.xy - a.xy) * least;
+    let v = a.xy + (b.xy - a.xy) * most;
+    let z = f32(data[p + 24u]);
+    out.at = card_place(at.x, at.y, z);
+    out.color = vertex_attr(p, 1u);
+    out.tex = vec4<f32>(a.xy + (b.xy - a.xy) * there, b.z, b.w);
+    out.z = z;
+    out.a = vec4<u32>((flags & 0xFFFFu) | (data[s + 8u] << 16u) | (data[s + 9u] << 24u), data[s + 7u], data[s + 21u], data[prm(26u) + data[p]]);
+    out.b = vec4<u32>(data[s + 18u], data[s + 19u], data[s + 10u], data[s + 11u]);
+    // one texel to one pixel of the console: drawn sharp (shade_at, sharp_sprite)
+    let same = abs(texels - span) <= span * 0.02;
+    out.mip = vec2<u32>(0u, select(0u, 0x100u, SCALE > 1u && same.x && same.y));
+    out.own = vec4<f32>(min(u.x, v.x), max(u.x, v.x), min(u.y, v.y), max(u.y, v.y)) / 16.0;
+    return out;
+}
+
 @vertex
 fn vs_quick(@builtin(vertex_index) i: u32) -> QuickCorner {  // (three corners a shape)
+    if (i >= FLAT) {
+        return flat_corner(prm(1u) + (i - FLAT) / 6u * PRIM_WORDS, (i - FLAT) % 6u);
+    }
     let p = prm(1u) + i / 3u * PRIM_WORDS;
     let c = i % 3u;
     let s = prm(2u) + data[p] * SETUP_WORDS;
@@ -270,6 +344,11 @@ fn quick_texel(s: Setup, u_in: f32, v_in: f32, q: f32) -> u32 {
         return pack4x8unorm(quick_filtered(s, class_, layer, at, size, lod, low, high));
     }
     var c: vec4<f32>;
+    if (SHARP != 0u && quick.w != 0u && smooth_) {  // (SHARP is not known to the corners)
+        let place = at - 0.5;
+        let f = fract(place);
+        at = floor(place) + 0.5 + vec2<f32>(sharpen(f.x), sharpen(f.y));
+    }
     let uv = at / size;
     switch class_ {
         case 0u { c = textureSampleLevel(card_64, card_smooth, uv, layer, lod); }
@@ -302,7 +381,7 @@ fn quick_pixel(in: QuickCorner) -> Setup {
     s.th = (in.a.w >> 20u) & 15u;
     s.zmax = prm(27u);
     s.mip = in.mip.x;
-    quick = vec4<u32>(in.a.w, in.b.x, in.b.y, 0u);
+    quick = vec4<u32>(in.a.w, in.b.x, in.b.y, in.mip.y & 0x100u);
     quick_own = in.own;
     let x = u32(in.at.x) / SCALE;
     let y = u32(in.at.y) / SCALE;
@@ -334,6 +413,14 @@ fn exact_pixel(in: CardCorner) -> Setup {
     let x = i32(sx / SCALE);
     let y = i32(sy / SCALE);
     let si = data[in.p];
+    if ((data[in.p + 1u] & 0xFFu) == 2u) {  // (a line's strip goes past its box, and that ends at the scissor)
+        let lo = data[in.p + 2u];
+        let hi = data[in.p + 3u];
+        if (x < i32(lo & 0xFFFFu) || x > i32(hi & 0xFFFFu) || y < i32(lo >> 16u) || y > i32(hi >> 16u)) {
+            var none: Setup;
+            return none;
+        }
+    }
     var s = load_setup(prm(2u) + si * SETUP_WORDS);
     if (HAS_MIP && prm(9u) != 0xFFFFFFFFu) {
         s.mip_at = prm(9u) + si * MIP_WORDS;

@@ -2,6 +2,16 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3.4](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.4), 2026-12-30
+
+### Fixed
+
+- **Cleaner text and life bars in widescreen.** Letters are evenly spaced and complete, and the thin stray lines under the life bars and between letters are gone. It shows most at HUD SIZE 75 and 50 %. Thanks for the report on GitHub (issue 3).
+
+### Changed
+
+- **Less work for the graphics card** in menus (about a quarter less) and during musou attacks (about an eighth less), measured on one PC.
+
 ## [1.3.3](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.3), 2026-12-30
 
 ### Added

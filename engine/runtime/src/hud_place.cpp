@@ -176,7 +176,7 @@ u32 talker(u32 node) {
 
 struct Spot {  // the point everything keeps its place to, and what is left of the distance
     i32 x, y, sx, sy;
-    bool scissors, band;
+    bool scissors, band, whole = true;  // whole: edges between two pixels go to the next one first, as the console draws them (pieces side by side may leave half a pixel)
 };
 
 void move(Piece &p, const Spot &s) {
@@ -192,10 +192,16 @@ void move(Piece &p, const Spot &s) {
         shift = to - p.data;
     }
     const auto scaled = [](i32 v, i32 around, i32 by) { return static_cast<i32>(static_cast<std::int64_t>(v - around) * by >> 16) + around; };
+    // Never on a half pixel: such pieces are drawn by the finer samples (gpu.cpp, kFineAcross), those of the game's own size by whole pixels.
+    const auto placed = [&](i32 v, i32 around, i32 by) {
+        if (by == 0x10000) return static_cast<std::uint16_t>(v);
+        const i32 to = scaled(s.whole ? (v + 15) & ~15 : v, around, by);
+        return static_cast<std::uint16_t>((to & 15) == 8 ? to + 1 : to);
+    };
     for (std::size_t i = p.corners; i < p.corners_end; ++i) {
         const u32 x = g_corners[i].at + shift, y = x + g_corners[i].y;
-        if (!s.band) st16(x, static_cast<std::uint16_t>(scaled(ld16(x), s.x, s.sx)));
-        st16(y, static_cast<std::uint16_t>(scaled(ld16(y), s.y, s.sy)));
+        if (!s.band) st16(x, placed(ld16(x), s.x, s.sx));
+        st16(y, placed(ld16(y), s.y, s.sy));
     }
     if (!s.scissors) return;
     for (std::size_t i = p.scissors; i < p.scissors_end; ++i) {
@@ -270,7 +276,7 @@ u32 call(u32 kind, u32 a, u32 word, u32 player, u32 stack) {
     for (Piece &p : g_pieces) {
         Spot spot{0, 0, word_at(kBlock), word_at(kBlock + 4), true, false};
         if (mode == kLabels) {  // the name and the life over somebody: around the point the game has for this person
-            spot = {word_at(stack + kLabelPoint), word_at(stack + kLabelPoint + 4), word_at(kBlock + 0x18), word_at(kBlock + 0x1C), false, false};
+            spot = {word_at(stack + kLabelPoint), word_at(stack + kLabelPoint + 4), word_at(kBlock + 0x18), word_at(kBlock + 0x1C), false, false, false};
         } else {
             u32 at = place;
             if (part == kVersus && p.box.y0 + p.box.y1 > top + bottom) at = 6;  // (what the player carries is drawn there too: over the player's life)

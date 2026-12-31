@@ -1629,7 +1629,13 @@ fn shade_at(p: u32, s: Setup, x: i32, y: i32, k: u32, px: f32, py: f32) {
             let y0 = fat(p + 5u);
             let dx = fat(p + 6u);
             let dy = fat(p + 7u);
-            if (SCALE > 1u && (f32(x) < min(x0, x0 + dx) || f32(x) >= max(x0, x0 + dx) || f32(y) < min(y0, y0 + dy) || f32(y) >= max(y0, y0 + dy))) {
+            // Art drawn smaller than it is (gpu.cpp, kFineAcross and kFineDown): its edges lie between the console's pixels, so its own samples decide.
+            let fine_x = (data[p + 1u] & 0x4000u) != 0u;
+            let fine_y = (data[p + 1u] & 0x8000u) != 0u;
+            // (by its top left, as triangles do: a piece beside one ends where that begins)
+            let edge_x = select(f32(x), px, fine_x);
+            let edge_y = select(f32(y), py, fine_y);
+            if (SCALE > 1u && (edge_x < min(x0, x0 + dx) || edge_x >= max(x0, x0 + dx) || edge_y < min(y0, y0 + dy) || edge_y >= max(y0, y0 + dy))) {
                 return;
             }
             if (!early(s, x, y, k, data[p + 24u])) {
@@ -1684,8 +1690,8 @@ fn shade_at(p: u32, s: Setup, x: i32, y: i32, k: u32, px: f32, py: f32) {
             if (point && near_y && abs(dv) >= abs(dy) * 0.999) {
                 uy = f32(y);
             }
-            let cx = f32(x);
-            let cy = f32(y);
+            let cx = edge_x;
+            let cy = edge_y;
             if (SCALE > 1u && (cx < min(x0, x0 + dx) || cx >= max(x0, x0 + dx) || cy < min(y0, y0 + dy) || cy >= max(y0, y0 + dy))) {
                 return;
             }
@@ -1707,6 +1713,22 @@ fn shade_at(p: u32, s: Setup, x: i32, y: i32, k: u32, px: f32, py: f32) {
             }
             if (dy != 0.0) {
                 ty = (uy - y0) / dy;
+            }
+            // Its texels go from half a texel before the first one's middle to half a texel after the last one's.
+            if (fine_x && has(s, F_TME) && abs(du) > abs(dx) * 1.02) {
+                tx = max((edge_x + 0.5 / f32(SCALE) - x0) / dx - 0.5 / abs(du), 0.0);
+            }
+            if (fine_y && has(s, F_TME) && abs(dv) > abs(dy) * 1.02) {
+                ty = max((edge_y + 0.5 / f32(SCALE) - y0) / dy - 0.5 / abs(dv), 0.0);
+            }
+            // At its own size the last pixel reads the texel before the sprite's end, so nothing further than that is the piece's own (the next one on the
+            // sheet showed as a thin line).
+            let shrunk_art = has(s, F_TME) && has(s, F_BILINEAR) && !direct && !upscaled_source && !is_hd_override;
+            if (shrunk_art && abs(du) > abs(dx) * 1.02 && abs(du) > 1.0) {
+                tx = min(tx, 1.0 - 1.0 / abs(du));
+            }
+            if (shrunk_art && abs(dv) > abs(dy) * 1.02 && abs(dv) > 1.0) {
+                ty = min(ty, 1.0 - 1.0 / abs(dv));
             }
             let c = vertex_attr(p, 1u);
             at = Attr(c.x, c.y, c.z, c.w, lerp1(a.x, b.x, tx), lerp1(a.y, b.y, ty), b.z, b.w, data[p + 24u]);

@@ -79,6 +79,7 @@ static_assert(kPrimWords == tiles::kPrimWords, "the tile lists (tiles.cpp) read 
 // word 1 of a shape: its kind (0 triangle, 1 sprite, 2 line, 3 point) in the low byte, and kUpscaledSource when its texture is an
 // upscaled picture the GS drew (gs.wgsl reads both)
 constexpr std::uint32_t kKindMask = 0xFFu, kUpscaledSource = 0x100u;
+constexpr std::uint32_t kFineAcross = 0x4000u, kFineDown = 0x8000u;  // word 1 of a sprite: art drawn smaller than it is, by the finer samples (tools/patch_edges.py)
 static_assert(kKindMask == tiles::kKindMask, "the tile lists (tiles.cpp) read the shape records");
 constexpr std::uint32_t kSetupWords = 40;  // 25 fields, then the texture, frame and depth formats as the shader needs them (fmt_words)
 constexpr std::uint32_t kMipWords = 8;     // the mipmap words of a setup, in a table beside the setups (Batch::mips, make_mip)
@@ -6053,6 +6054,11 @@ void draw(const State &st, const Vertex *v, int count) {
     case 6: {
         std::memset(rec, 0, sizeof rec);
         const float x0 = sx(v[0]), y0 = sy(v[0]), x1 = sx(v[1]), y1 = sy(v[1]);
+        // a menu's second copy, half transparent and a line lower, against the flicker of a TV (gs.wgsl, squeezed)
+        if (g_scale > 1 && fst && (flags & 2u) && !(flags & 16384u) && (attr & 0x40u) && setup[1] == 0 && setup[12] == 0x8C0u && v[1].a == 64 && x1 - x0 >= 512.0f && y1 > y0) {
+            const float du = (static_cast<float>(v[1].u) - static_cast<float>(v[0].u)) / 16.0f, dv = (static_cast<float>(v[1].v) - static_cast<float>(v[0].v)) / 16.0f;
+            if (std::fabs(du - (x1 - x0)) <= (x1 - x0) * 0.05f && std::fabs(dv - 2.0f * (y1 - y0)) <= (y1 - y0) * 0.02f) return;
+        }
         minx = std::max(0, std::max(scax0, static_cast<int>(std::ceil(std::min(x0, x1)))));
         maxx = std::min(2047, std::min(scax1, static_cast<int>(std::ceil(std::max(x0, x1))) - 1));
         miny = std::max(0, std::max(scay0, static_cast<int>(std::ceil(std::min(y0, y1)))));
@@ -6062,8 +6068,19 @@ void draw(const State &st, const Vertex *v, int count) {
             moves = tape_reach(side, box, v, 2, false, shifts, ofx, ofy, setup[10], setup[11]);
             minx = box[0], miny = box[1], maxx = box[2], maxy = box[3];
         }
+        std::uint32_t fine = 0;
+        const bool bar = !(flags & 2u);  // a plain bar or line
+        if (g_scale > 1 && !moves && (bar || (fst && (flags & 16384u) && cache.mip[0] == 0)) && x1 > x0 && y1 > y0) {
+            const std::uint32_t psm = static_cast<std::uint32_t>(c.tex0 >> 20) & 0x3Fu;
+            const float du = std::fabs(static_cast<float>(v[1].u) - static_cast<float>(v[0].u)) / 16.0f, dv = std::fabs(static_cast<float>(v[1].v) - static_cast<float>(v[0].v)) / 16.0f;
+            const bool art = bar || psm == PSMT8 || psm == PSMT4 || psm == 0x1Bu || psm == 0x24u || psm == 0x2Cu;
+            // A stretched piece next to one drawn smaller has to end where that one begins. The squeezed ones never lie on a half pixel (hud_place.cpp).
+            const auto between = [](float n, float m) { return n * 2.0f != std::floor(n * 2.0f) || m * 2.0f != std::floor(m * 2.0f); };
+            if (art && ((!bar && du > 1.0f && du > (x1 - x0) * 1.02f) || between(x0, x1))) fine |= kFineAcross, minx = std::max(0, std::max(scax0, static_cast<int>(std::floor(x0))));
+            if (art && ((!bar && dv > 1.0f && dv > (y1 - y0) * 1.02f) || between(y0, y1))) fine |= kFineDown, miny = std::max(0, std::max(scay0, static_cast<int>(std::floor(y0))));
+        }
         if (minx > maxx || miny > maxy) return;
-        rec[1] = 1;
+        rec[1] = 1 | fine;
         rec[4] = f2u(x0);
         rec[5] = f2u(y0);
         rec[6] = f2u(x1 - x0);
