@@ -83,7 +83,7 @@ constexpr std::uint32_t kFineAcross = 0x4000u, kFineDown = 0x8000u;  // word 1 o
 static_assert(kKindMask == tiles::kKindMask, "the tile lists (tiles.cpp) read the shape records");
 constexpr std::uint32_t kSetupWords = 40;  // 25 fields, then the texture, frame and depth formats as the shader needs them (fmt_words)
 constexpr std::uint32_t kMipWords = 8;     // the mipmap words of a setup, in a table beside the setups (Batch::mips, make_mip)
-constexpr std::uint32_t kDecodedWords = 4u << 20;
+constexpr std::uint32_t kDecodedWords = 1u << 20;  // room for the largest one; what finds none is read where it lies
 constexpr std::uint32_t kDecodedOverrideWords = 28u << 20;  // allocated in g_decoded only when PS2_TEX_OVERRIDES is enabled
 constexpr std::uint32_t kDecodePrims = 64;
 
@@ -182,8 +182,11 @@ struct Command {
     std::uint32_t param;
     bool mip = false;  // kRaster only: the batch carries a mipmap table, so it needs the draw program built with HAS_MIP (g_raster_mip)
     bool strips = false;  // kRaster only: the batch's tile lists are kept per strip (g_raster_strips)
-    std::uint32_t lo = 0, hi = 0x10000;  // kUpload, kLoadClut: the part of the console's memory it touches, in pages of 8 KB (card.inl, card_plan)
+    std::uint32_t lo = 0, hi = 0x10000;  // kUpload, kLoadClut, kDisplay: the part of the console's memory it touches, in pages of 8 KB (card.inl, card_plan); the others: all of it may be read
+    std::uint32_t reads = 0;  // or exactly: a number in g_reads, + 1 (late.inl)
 };
+bool g_late_ok = false;
+std::uint64_t g_late_from = ~0ull;  // the submit of the oldest upload that waits (late.inl): what the ring holds since then stays
 
 // The program a draw command runs. A batch with a mipmap table runs the HAS_MIP program, and waits here, once, until it is built.
 WGPUComputePipeline pipeline_of(const Command &c) {
@@ -443,6 +446,7 @@ struct Range {
 struct PageMask {
     std::uint64_t bits[8] = {};
 };
+std::vector<PageMask> g_reads;  // what the commands of the submit being built read (late.inl)
 
 void set_page_run(PageMask &m, std::uint32_t start, std::uint32_t count) {
     if (!count) return;
@@ -1131,6 +1135,29 @@ std::uint32_t g_cache_head = 0;
 std::uint64_t g_serial = 1;
 std::uint64_t g_hold = ~0ull;  // what was used from here on belongs to a tape still to be played (tape_hold)
 bool in_use(std::uint64_t used) { return used >= std::min(g_hold, g_serial); }
+// ---- Rooms that start small and grow
+constexpr std::uint64_t kStillWanted = 300;  // submits: about a second
+const bool g_room_log = !os::env("PS2_GPU_ROOM_LOG").empty();
+bool full_from_the_start(char what) {  // tests: PS2_GPU_ROOM=t textures, p prepared ones, all: as large as they may get at once
+    const std::string s = os::env("PS2_GPU_ROOM");
+    return s == "all" || (s.size() < 3 && s.find(what) != std::string::npos);
+}
+// What had to go lately. Where a room is far too small everything goes before it is wanted a second time, and what is there would never tell: what comes back soon does.
+struct Gone {
+    std::unordered_map<std::uint64_t, std::uint64_t> when;
+    void note(std::uint64_t name) {
+        if (when.size() > 8192) when.clear();
+        when[name] = g_serial;
+    }
+    bool back(std::uint64_t name) {
+        const auto it = when.find(name);
+        if (it == when.end()) return false;
+        const bool soon = it->second + kStillWanted > g_serial;
+        when.erase(it);
+        return soon;
+    }
+};
+Gone g_gone_prepared, g_gone_textures;
 double g_picture_ms = 0;
 std::uint64_t g_cache_uids = 0, g_cache_uid = 0;  // entries made so far; the uid of the entry the last cache_find / cache_insert gave
 
@@ -1172,7 +1199,7 @@ bool cache_insert(std::uint64_t key, const std::uint8_t *bytes, std::size_t n, s
     if (words > kCacheWords / 4) return false;
     const auto evict_front = [] {
         CacheEntry &front = g_cache_ring.front();
-        if (in_use(front.used)) return false;
+        if (in_use(front.used) || front.used >= g_late_from) return false;
         flush_pending_vram_copies();
         const auto [first, last] = g_cache_index.equal_range(front.key);
         for (auto it = first; it != last; ++it)
@@ -1309,7 +1336,7 @@ bool rendered(const Range &r) {
 }
 
 // ---- The decode cache -----------------------------------------------------------------------------------------------------
-// Decoded textures stay in the first part of the decoded buffer (kCachedWords) across batches, submits and frames, and are used again while what
+// Decoded textures stay in the decoded buffer (all but kPicturesAt) across batches, submits and frames, and are used again while what
 // they were decoded from is unchanged. "Unchanged" is decided by identities, the idea of the card path's texture identities (hwcache.cpp) written
 // again here for the painter: every 256-byte block of graphics memory has a number that is equal when its bytes are equal.
 // - A host-to-local upload gives every block it writes completely a number made of where it wrote and which bytes: the upload cache's entry when
@@ -1325,8 +1352,13 @@ bool rendered(const Range &r) {
 // block its texels lie in and the numbers of the palette groups it reads. The numbers change in the order of the command stream: an upload or a palette
 // load when it is queued (emit_all dispatches every queued one before the batch whose decodes are then planned), a draw after its batch, a copy when it
 // is dispatched. Off with PS2_DECODE_CACHE=0; PS2_DECODE_CACHE_STAT=1 prints what it did every 300 frames.
-constexpr std::uint32_t kCachedOrder = 23;  // 8 Mi words (32 MB), handed out in powers of two (a decoded texture is 2^(tw + th) words)
-constexpr std::uint32_t kCachedWords = 1u << kCachedOrder;
+// The buffer begins with a block of 2^20 words for textures that are kept, then come as many for this submit's pictures (kPicturesAt), and when more is wanted the blocks behind them,
+// each as large as everything before it: no place ever moves, so the commands of a tape (tape.inl) stay right.
+constexpr std::uint32_t kCachedOrder = 24;  // 16 Mi words (64 MB) at most, handed out in powers of two (a decoded texture is 2^(tw + th) words)
+constexpr std::uint32_t kPicturesAt = 1u << 20;
+static_assert(kDecodedWords == kPicturesAt);
+std::uint32_t g_cached_order = 21;  // 2^21 words at first: 8 MB (battles here use less than 1)
+bool g_cached_short = false;        // one found no room, or had to go and was wanted again soon
 bool g_dec_on = true, g_dec_small = true, g_dec_stat = false;
 
 void fmt_words(std::uint32_t psm, std::uint32_t bp, std::uint32_t bw, std::uint32_t *out);
@@ -1731,6 +1763,7 @@ bool space_take(std::uint32_t order, std::uint32_t &offset) {
 
 void kept_drop(std::uint32_t i) {
     Kept &e = g_kept[i];
+    g_gone_prepared.note(kept_hash(e.key, e.pal, e.ident));
     const auto [first, last] = g_kept_index.equal_range(kept_hash(e.key, e.pal, e.ident));
     for (auto it = first; it != last; ++it)
         if (it->second == i) {
@@ -1747,7 +1780,8 @@ void dec_reset() {
     g_kept_free.clear();
     g_kept_index.clear();
     for (auto &list : g_space) list.clear();
-    g_space[kCachedOrder].push_back(0);
+    g_space[20].push_back(0);
+    for (std::uint32_t k = 21; k < g_cached_order; ++k) g_space[k].push_back(1u << k);
     g_tex_memo.clear();
     if (g_id.slot.empty()) g_id.slot.assign(kClutSlots, {}), g_clut_whole.assign(kClutSlots, {}), g_clut_alpha.assign(kClutSlots, {}), g_block_alpha.assign(16384, {});
     everything_fresh();
@@ -1764,6 +1798,7 @@ bool kept_room(std::uint32_t order, std::uint32_t &offset) {
             const Kept &e = g_kept[i];
             if (e.live && e.batch != g_dec_batch && !(g_hold != ~0ull && in_use(e.used)) && (victim == ~0u || e.used < g_kept[victim].used)) victim = i;
         }
+        g_cached_short |= victim == ~0u;
         if (victim == ~0u) return false;
         kept_drop(victim);
         ++g_dec_count.evicted;
@@ -2990,7 +3025,7 @@ std::uint32_t resolve_tex_override(const std::uint32_t *w, std::uint32_t base_w,
         for (auto &kv : g_tex_index) kv.second.cached_dec = 0xFFFFFFFFu;
         if (word_count > kDecodedOverrideWords) return 0xFFFFFFFFu;
     }
-    const std::uint32_t dec_offset = kCachedWords + kDecodedWords + g_override_used;
+    const std::uint32_t dec_offset = (1u << kCachedOrder) + g_override_used;  // (with them the buffer is whole from the start)
     g_override_used += word_count;
     wgpuQueueWriteBuffer(g_queue, g_decoded, static_cast<std::uint64_t>(dec_offset) * 4, words.data(), static_cast<std::uint64_t>(word_count) * 4);
     e.cached_dec = dec_offset | (hd_shift << 28);
@@ -3196,6 +3231,7 @@ void plan_decodes(std::uint32_t prims) {
                     ++g_dec_count.in_place;
                     continue;
                 }
+                g_cached_short |= g_gone_prepared.back(kept_hash(key, pal, ident));
                 std::uint32_t offset;
                 if (kept_room(tw + th, offset)) {
                     std::uint32_t at;
@@ -3238,7 +3274,7 @@ void plan_decodes(std::uint32_t prims) {
             pv0 = std::min(pv0, jv0);
             pv1 = std::max(pv1, jv1);
         }
-        const std::uint32_t alloc_off = kCachedWords + g_decoded_used;
+        const std::uint32_t alloc_off = kPicturesAt + g_decoded_used;
         if (alloc_off < (pv0 << tw)) pv0 = 0;  // keep w[24] = alloc_off - (pv0 << tw) non-negative
         const std::uint32_t pic_words = (pv1 - pv0 + 1u) << tw;
         if (!worth_words(words)) {
@@ -3514,6 +3550,19 @@ bool tiles_to_helper() {
     return on && tiles::threaded();
 }
 
+// The pages the open batch reads: the frame and its depth, where it draws, and (textures) all it has textures in
+PageMask batch_reads(bool textures) {
+    const Batch &b = g_batch;
+    PageMask m = page_mask(b.fbp, b.fbw, b.fpsm, b.minx, b.miny, b.maxx, b.maxy);
+    add_pages(m, b.zbp, b.fbw, b.zpsm, b.minx, b.miny, b.maxx, b.maxy);
+    if (textures)
+        for (const Range &t : g_batch_reads) {
+            if (t.hi <= t.lo) continue;
+            const std::uint64_t first = t.lo >> 13, end = (t.hi + 8191) >> 13;
+            set_page_run(m, static_cast<std::uint32_t>(first & 511u), static_cast<std::uint32_t>(std::min<std::uint64_t>(end - first, 512)));
+        }
+    return m;
+}
 #include "card.inl"
 
 void flush_batch() {
@@ -3566,6 +3615,7 @@ void flush_batch() {
     const std::uint32_t setup_offset = arena_append(b.setups.data(), b.setups.size() * 4);
     // The mipmap table only when a setup of the batch has one (the draw program then reads it for every setup; prm 9 is ~0 otherwise)
     const std::uint32_t mip_offset = b.any_mip && b.mips.size() / kMipWords == b.setups.size() / kSetupWords ? arena_append(b.mips.data(), b.mips.size() * 4) : 0xFFFFFFFFu;
+    const std::size_t first_command = g_commands.size();
     for (const Decode &d : g_decodes) dispatch_linear(kDecode, d.words, push_params({setup_offset + d.setup * kSetupWords, d.offset, d.words, d.v0}));
     std::uint32_t tile_offset = 0;
     tiles::Lists lists;
@@ -3627,6 +3677,8 @@ void flush_batch() {
         job->command = static_cast<std::uint32_t>(g_commands.size() - 1);
     }
     if (alias_serial && b.zwrite) dispatch_linear(kZMerge, alias_w * alias_h, push_params({setup_offset, alias_list, alias_serial, alias_x, alias_y, alias_w, alias_w * alias_h}));
+    g_reads.push_back(batch_reads(true));
+    for (std::size_t k = first_command; k < g_commands.size(); ++k) g_commands[k].reads = static_cast<std::uint32_t>(g_reads.size());
     mark_rendered(pages(b.fbp, b.fbw, b.fpsm, b.minx, b.miny, b.maxx, b.maxy));
     if (b.zwrite) mark_rendered(pages(b.zbp, b.fbw, b.zpsm, b.minx, b.miny, b.maxx, b.maxy));
     if (g_dec_on) {  // the decode cache: this batch's decodes saw memory as it was, its draws are writers
@@ -4056,6 +4108,7 @@ bool wt::post_totals(std::uint64_t &ns, std::uint64_t &jobs) {
 
 WGPUBindGroup make_group(WGPUBuffer params, WGPUBuffer data, WGPUBuffer last);
 WGPUBuffer make_buffer(std::uint64_t size, WGPUBufferUsage usage) {
+    if (g_room_log && size >= 1u << 20) std::fprintf(stderr, "[room] picture %llu: a buffer of %.1f MB, use %llx\n", static_cast<unsigned long long>(frame_count()), static_cast<double>(size) / 1048576, static_cast<unsigned long long>(usage));
     WGPUBufferDescriptor d = WGPU_BUFFER_DESCRIPTOR_INIT;
     d.size = size;
     d.usage = usage;
@@ -4084,6 +4137,29 @@ void rebuild_group() {
     g_group = make_group(g_params, g_data);
     ++g_group_edition;
     g_card_group_stale = g_card_into_stale = true;
+}
+
+WGPUBuffer decoded_buffer() {
+    const std::uint64_t words = (1ull << g_cached_order) + (g_tex_overrides_enabled ? kDecodedOverrideWords : 0);
+    return make_buffer(words * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst);
+}
+// Before a submit is worked out: twice the room for the prepared textures when g_cached_short says so. What is there stays at its place.
+void decoded_grow() {
+    if (!std::exchange(g_cached_short, false) || g_cached_order >= kCachedOrder || g_bench.capturing) return;
+    WGPUBuffer old = g_decoded;
+    const std::uint64_t bytes = 4ull << g_cached_order;
+    g_space[g_cached_order].push_back(1u << g_cached_order);
+    ++g_cached_order;
+    g_decoded = decoded_buffer();
+    WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
+    wgpuCommandEncoderCopyBufferToBuffer(enc, old, 0, g_decoded, 0, bytes);
+    post::drain();
+    WGPUCommandBuffer done = wgpuCommandEncoderFinish(enc, nullptr);
+    wgpuQueueSubmit(g_queue, 1, &done);
+    wgpuCommandBufferRelease(done), wgpuCommandEncoderRelease(enc);
+    if (g_group) rebuild_group();
+    wgpuBufferRelease(old);
+    if (g_room_log) std::fprintf(stderr, "[room] picture %llu: %u MB for prepared textures\n", static_cast<unsigned long long>(frame_count()), 4u << (g_cached_order - 20));
 }
 
 // The data buffer holds the arena and then the frame's shape records (g_shapes): the raster commands' parameter word 1 (where their records start)
@@ -4216,6 +4292,7 @@ void blit_check() {
     wgpuTextureRelease(tex[1]);
 }
 
+#include "late.inl"
 #include "people.inl"
 #include "fx.inl"
 #include "taa.inl"
@@ -4233,7 +4310,9 @@ void profile_submit(WGPUTextureView present_view) {
         g_profile_resolve = make_buffer(kMax * 16, WGPUBufferUsage_QueryResolve | WGPUBufferUsage_CopySrc);
         g_profile_read = make_buffer(kMax * 16, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
     }
+    decoded_grow();
     ensure_capacity();
+    card_grow();
     upload_data();
     wt::write(g_queue, g_params, 0, g_param_records.data(), g_param_records.size() * kParamStride);
     WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
@@ -4356,7 +4435,7 @@ void submit(WGPUTextureView present_view = nullptr) {
         return;
     }
     if (g_commands.empty() && !present_view && !g_play.tape
-        && !(g_live && hw::live_pending())
+        && !(g_live && hw::live_pending()) && (g_late_ok || g_late.empty())
         ) {
         write_blit();
         return;
@@ -4364,6 +4443,7 @@ void submit(WGPUTextureView present_view = nullptr) {
     post::drain();  // the last hand-over is submitted (and its picture presented) before anything of this one reaches the queue
     if (post::enabled()) walls_after_submit();  // of that one
     finish_tiles(true);  // the helper's lists go into the arena before it is measured, copied or uploaded
+    uploads_plan(g_late_ok && g_hold == ~0ull && !g_play.tape);
     place_shapes();
     static const bool together = os::env("PS2_CARD_TOGETHER") != "0";
     card_plan(together);
@@ -4374,7 +4454,9 @@ void submit(WGPUTextureView present_view = nullptr) {
         profile_submit(present_view);
         return;
     }
+    decoded_grow();
     ensure_capacity();
+    card_grow();
     const bool card_work = g_live && hw::live_pending();
     if (card_work) hw::live_prepare();
     if (ps2::hitch::on()) {
@@ -4484,7 +4566,7 @@ void submit(WGPUTextureView present_view = nullptr) {
             continue;
         }
         ++g_dispatches[c.pipeline];
-        if (skip & (1u << c.pipeline)) continue;
+        if (!c.x || skip & (1u << c.pipeline)) continue;  // (x = 0: an upload left out)
         if (!pass) {
             wt::Scope s(wt::kBeginPass);
             pass = wgpuCommandEncoderBeginComputePass(enc, &cd);
@@ -4606,6 +4688,7 @@ void submit(WGPUTextureView present_view = nullptr) {
     g_shapes.restart();
     g_decoded_used = 0;
     clut_new_lot();
+    card_shrink();
 }
 
 bool readback_log_enabled() {
@@ -4620,9 +4703,18 @@ bool log_slow_readback(double ms) {
     return slow_reads <= 20 || slow_reads % 100 == 0;
 }
 
+std::uint64_t g_readback_size = 0;
+void readback_room(std::uint64_t bytes) {  // a large one (a quick save) is not kept longer than until a small one is wanted
+    const std::uint64_t size = std::max<std::uint64_t>(1u << 20, std::bit_ceil(bytes));
+    if (g_readback && g_readback_size >= size && (g_readback_size <= 8u << 20 || g_readback_size == size)) return;
+    if (g_readback) wgpuBufferRelease(g_readback);
+    g_readback = make_buffer(g_readback_size = size, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
+}
+
 void read_back(WGPUBuffer source, std::uint64_t bytes, void *out, std::uint64_t offset = 0) {
     const pace_log::Span span(pace_log::kReadBack);
     post::drain();
+    readback_room(bytes);
     const bool diagnose = readback_log_enabled();
     const auto started = diagnose ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
     WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
@@ -5763,15 +5855,13 @@ bool init(Mode m) {
     g_scratch = make_buffer((static_cast<std::uint64_t>(g_copy_words) + 2ull * g_field_words) * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc);
     g_cache = make_buffer(static_cast<std::uint64_t>(kCacheWords) * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
     init_tex_overrides();
-    const std::uint64_t decoded_words = static_cast<std::uint64_t>(kCachedWords) + kDecodedWords + (g_tex_overrides_enabled ? kDecodedOverrideWords : 0);
-    const WGPUBufferUsage decoded_usage = WGPUBufferUsage_Storage | (g_tex_overrides_enabled ? WGPUBufferUsage_CopyDst : 0);
-    g_decoded = make_buffer(decoded_words * 4, decoded_usage);  // the kept textures, then this submit's pictures (plus override space only when PS2_TEX_OVERRIDES is on)
+    if (g_tex_overrides_enabled || full_from_the_start('p')) g_cached_order = kCachedOrder;
+    g_decoded = decoded_buffer();  // the kept textures, then this submit's pictures (plus override space only when PS2_TEX_OVERRIDES is on)
     if (const char *decode = std::getenv("PS2_DECODE")) g_decode = std::atoi(decode) != 0;
     if (const char *cache = std::getenv("PS2_DECODE_CACHE")) g_dec_on = std::atoi(cache) != 0, g_dec_small = std::atoi(cache) != 2;  // 0 off, 2 not for small batches
     g_dec_stat = !os::env("PS2_DECODE_CACHE_STAT").empty();
     dec_reset();
     g_cache_copy.assign(kCacheWords, 0);
-    g_readback = make_buffer(static_cast<std::uint64_t>(g_copy_words) * 4, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
     if (g_timestamps) {
         WGPUQuerySetDescriptor qd = WGPU_QUERY_SET_DESCRIPTOR_INIT;
         qd.type = WGPUQueryType_Timestamp;
@@ -6656,7 +6746,10 @@ void texflush() { ++g_texflushes; }
 void flush() {
     if (g_mode == Mode::off) return;
     flush_all();
-    submit();
+    {
+        const LateOk late;
+        submit();
+    }
     wt::frame();
     if (stat::g_on) stat::frame_end();
     dec_stat_frame();
@@ -7338,6 +7431,12 @@ void push_display(const DisplaySource &src, std::uint32_t scratch_at, std::uint3
         }
     }
     g_commands.push_back({kDisplay, (src.width * g_scale + 7) / 8, (src.height * g_scale + 7) / 8, param});
+    Range seen = pages(src.fbp, src.fbw, src.psm, static_cast<int>(src.dbx), static_cast<int>(src.dby), static_cast<int>(src.dbx + src.width) - 1, static_cast<int>(src.dby + src.height) - 1);
+    if (const DisplayOverlay &o = src.overlay; o.active) {
+        const Range q = pages(o.fbp, o.fbw, o.psm, static_cast<int>(o.dbx), static_cast<int>(o.dby), static_cast<int>(o.dbx + o.width) - 1, static_cast<int>(o.dby + o.height) - 1);
+        seen.add(q.lo, q.hi);
+    }
+    if (seen.hi <= kMemorySize) g_commands.back().lo = static_cast<std::uint32_t>(seen.lo >> 13), g_commands.back().hi = static_cast<std::uint32_t>((seen.hi + 8191) >> 13);
 }
 
 std::uint32_t display_params(const DisplaySource &src, std::uint32_t scratch_at) {
@@ -7382,10 +7481,8 @@ void set_scale(std::uint32_t new_scale) {
 
     if (g_vram) wgpuBufferRelease(g_vram);
     if (g_scratch) wgpuBufferRelease(g_scratch);
-    if (g_readback) wgpuBufferRelease(g_readback);
     g_vram = make_buffer(static_cast<std::uint64_t>(kMemorySize) * g_scale * g_scale, WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst);
     g_scratch = make_buffer((static_cast<std::uint64_t>(g_copy_words) + 2ull * g_field_words) * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc);
-    g_readback = make_buffer(static_cast<std::uint64_t>(g_copy_words) * 4, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
 
     rebuild_group();
     if (g_blit_layout && g_blit_params) {
@@ -7553,7 +7650,10 @@ bool present(const DisplaySource &src) {
     const bool reconfigure = note_acquire(st.status, acquire_ms);
     if (st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal && st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal) {
         if (st.texture) wgpuTextureRelease(st.texture);
-        submit();  // the chip still gets the work; only the screen misses this picture
+        {
+            const LateOk late;
+            submit();  // the chip still gets the work; only the screen misses this picture
+        }
         g_same.valid = false;  // the screen does not show this picture: the next one is presented even if it looks the same
         if (reconfigure) configure_surface();
         return true;
@@ -7562,7 +7662,10 @@ bool present(const DisplaySource &src) {
     const auto submit_from = PresentLog::Clock::now();
     ps2::hitch::enter_present_stage("submitting the picture (submit)");
     post::g_present_texture = st.texture;
-    submit(target);
+    {
+        const LateOk late;
+        submit(target);
+    }
     post::g_present_texture = nullptr;
     if (log.on) log.lap(log.submit);
     if (!post::g_presented_async) {  // else the submit thread presents it and releases the texture (post)
@@ -7737,7 +7840,10 @@ bool present_again() {
         return false;
     }
     WGPUTextureView target = wgpuTextureCreateView(st.texture, nullptr);
-    submit(target);
+    {
+        const LateOk late;
+        submit(target);
+    }
 #ifndef __EMSCRIPTEN__
     wgpuSurfacePresent(g_surface);
 #endif
@@ -7801,7 +7907,10 @@ bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, s
         flush_all();
         const std::uint32_t param = display_params(src, 0);
         push_display(src, 0, param);
-        submit();
+        {
+            const LateOk late;
+            submit();
+        }
         WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
         wgpuCommandEncoderCopyBufferToBuffer(enc, g_scratch, 0, slot->buffer, 0, bytes);
         WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
@@ -7832,7 +7941,10 @@ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::ui
     flush_all();
     const std::uint32_t param = display_params(src, 0);
     push_display(src, 0, param);
-    submit();
+    {
+        const LateOk late;  // (only the picture is read)
+        submit();
+    }
     width = src.width * g_scale;
     height = src.height * g_scale;
     rgba.resize(static_cast<std::size_t>(width) * height);

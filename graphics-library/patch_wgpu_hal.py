@@ -76,3 +76,16 @@ edit(os.path.join(hal, 'src/dx12/shader_compilation.rs'), 'shader_store', [
 cargo = os.path.join(native, 'Cargo.toml')
 if '[patch.crates-io]' not in open(cargo).read():
     open(cargo, 'a', newline='\n').write('\n[patch.crates-io]\nwgpu-hal = { path = "../wgpu-hal" }\n')
+
+# The blocks of the card's memory are small (patch_wgpu_native.py), those of the PC's own memory not quite as small, 16 to 64 MB (they had 64 to 128): what a picture sends, about 8 MB,
+# goes through them, and with 2 to 8 MB each picture had to ask the system for new memory (a tenth of the time of a picture in a crowd). PS2_GPU_HOST_BLOCKS=<from>-<to> (MB) is for tests.
+edit(os.path.join(hal, 'src/lib.rs'), 'PS2_GPU_HOST_BLOCKS', [
+    ('''                let host_size = device_size.start / 2..device_size.end / 2;
+''', '''                let told = std::env::var("PS2_GPU_HOST_BLOCKS").unwrap_or_default();
+                let (from, to) = told
+                    .split_once('-')
+                    .and_then(|(a, b)| Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok()?)))
+                    .unwrap_or((16, 64));
+                let host_size = from * MB..to * MB;
+'''),
+])

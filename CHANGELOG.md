@@ -2,6 +2,19 @@
 
 What each version of Samurai Warriors Complete Edition brought, the newest first. Downloads are on the [releases page](https://github.com/Senoka/SW1-Complete-Edition/releases).
 
+## [1.3.11](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.11), 2027-01-01
+
+### Changed
+
+- **Much less graphics memory**, which should help cards with 2 GB and graphics built into the processor. In the title menu it went from about 720 to 320 MB at 640 x 224, and from about 720 to 520 MB at 2560 x 896; a large battle with effects at 1920 x 672 from about 980 to 580 MB.
+- **Less work for the graphics card**, most of all at high resolutions: at 2560 x 896 about 40 % less in the menus and in a battle without effects. The games send the images of a menu anew for every picture; what nobody reads is left out now.
+- **Less memory of the PC reserved:** about 1.15 instead of 1.6 GB in the title menu at 2560 x 896, 1 instead of 1.4 GB at 640 x 224. How much of it is in use at a time changes from start to start.
+- The picture is the same as before. All numbers are from one PC with an NVIDIA card; on others they will differ.
+
+### Good to know
+
+- Quick saves (F5) from 1.3.9 and 1.3.10 still load.
+
 ## [1.3.10](https://github.com/Senoka/SW1-Complete-Edition/releases/tag/v1.3.10), 2026-12-31
 
 ### Changed

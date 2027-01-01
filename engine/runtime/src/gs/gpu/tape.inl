@@ -267,6 +267,7 @@ bool tape_reach(std::uint32_t *side, int *box, const Vertex *v, int n, bool line
 // submit(), while a tape is written: nothing goes to the card.
 void tape_keep() {
     finish_tiles(true);
+    uploads_plan(false);
     place_shapes();
     static const bool together = os::env("PS2_CARD_TOGETHER") != "0";
     card_plan(together);

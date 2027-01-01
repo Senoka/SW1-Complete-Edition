@@ -70,7 +70,12 @@ const char *g_card_why = "";  // what kept the last batch from the card (PS2_CAR
 // Here a texture is unpacked once, into a layer of one of five of the card's own (by its longer side), and stays until its bytes or its palette are others: the names the decode cache gives to
 // them (texture_id, palette_id) say so. Pictures the game drew itself, textures with levels and those that repeat a part of themselves are read as before.
 constexpr std::uint32_t kCardClasses = 5;
-constexpr std::uint32_t kCardLayers[kCardClasses] = {256, 256, 160, 64, 16};  // 4, 16, 40, 64 and 64 MB
+constexpr std::uint32_t kCardLayers[kCardClasses] = {256, 256, 160, 64, 16};  // at most: 5, 21, 53, 85 and 85 MB
+constexpr std::uint32_t kCardFirst[kCardClasses] = {64, 64, 32, 8, 2};         // at first: 39 MB together. Twice as many when one that had to go is wanted again soon (card_grow)
+std::uint32_t g_card_made[kCardClasses] = {};  // so many layers the card has; g_card_kept may be ahead of it until the next submit
+// Tests: PS2_GPU_ROOM=s one layer at first, and room given back after half a second; =x the same, and what was there is lost on the way (pictures must come out wrong)
+const bool g_card_tiny = full_from_the_start('s') || full_from_the_start('x'), g_card_lose = full_from_the_start('x');
+std::uint32_t card_first(std::uint32_t kind) { return g_card_tiny ? 1u : kCardFirst[kind]; }
 struct CardTexture {
     std::uint64_t name = 0, used = 0;
 };
@@ -80,7 +85,10 @@ constexpr std::uint32_t kCardLevels = 7;
 WGPUTexture g_card_textures[kCardClasses] = {};
 // They are unpacked into this buffer and copied from there, each into its layer. (Written into the layers by the program itself, every one of them had wgpu look after all layers and levels
 // of its kind again, and keep the lists.)
-constexpr std::uint32_t kCardSheetWords = 8u << 20;
+constexpr std::uint32_t kCardSheetWords = 8u << 20;  // at most
+constexpr std::uint32_t kCardSheetFirst = 2u << 20;
+std::uint32_t g_card_sheet_words = kCardSheetFirst, g_card_sheet_made = 0;  // wanted now, and what the buffer has
+std::uint32_t g_card_sheet_most[2] = {};  // the most a submit needed, in this stretch and in the one before
 WGPUBuffer g_card_sheet = nullptr;
 WGPUBindGroup g_card_into = nullptr;  // the painter's buffers with that one in the place of exact_depths
 std::uint32_t g_card_sheet_used = 0;
@@ -93,6 +101,12 @@ std::uint32_t card_no_texture(const char *why) {
     static const bool stat = !os::env("PS2_CARD_STAT").empty();
     if (stat) ++g_card_no_texture[why];
     return kCardNo;
+}
+bool sheet_has(std::uint32_t words) {  // room for so many more in this submit
+    const std::uint32_t need = g_card_sheet_used + words;
+    while (need > g_card_sheet_words && g_card_sheet_words < kCardSheetWords) g_card_sheet_words *= 2;
+    g_card_sheet_most[0] = std::max(g_card_sheet_most[0], std::min(need, kCardSheetWords));
+    return need <= g_card_sheet_words;
 }
 // The word a corner gets for this set-up's texture (vs_quick), or kCardNo; a texture that is not there yet is unpacked by a command before the batch
 // (reach: the lowest row of the texture its shapes read, asked for only when something is drawn further down in it)
@@ -134,17 +148,23 @@ template <typename Reach> std::uint32_t card_texture(const std::uint32_t *w, std
         kept[it->second & 1023u].used = g_serial;
         return it->second | rest;
     }
-    if (kept.empty()) kept.resize(kCardLayers[kind]);
+    static const bool all = full_from_the_start('t');
+    if (kept.empty()) kept.resize(all ? kCardLayers[kind] : card_first(kind));
     std::uint32_t layer = 0;
     for (std::uint32_t i = 1; i < kept.size() && kept[layer].name; ++i)
         if (!kept[i].name || kept[i].used < kept[layer].used) layer = i;
+    const bool back = g_gone_textures.back(name);
+    if (kept[layer].name && kept.size() < kCardLayers[kind] && (back || in_use(kept[layer].used))) {
+        layer = static_cast<std::uint32_t>(kept.size());
+        kept.resize(std::min<std::size_t>(kept.size() * 2, kCardLayers[kind]));
+    }
     if (kept[layer].name && in_use(kept[layer].used)) return card_no_texture("no layer free");  // all of them are wanted by this very submit
     const std::uint32_t levels = top + 1;
     std::uint32_t words = 0;
     for (std::uint32_t n = 0; n < levels; ++n) words += std::max(64u, 64u << kind >> n) * (64u << kind >> n);
     if (g_card_sheet_serial != g_serial + g_lots) g_card_sheet_serial = g_serial + g_lots, g_card_sheet_used = 0;  // (tape.inl: several lots with one g_serial)
-    if (g_card_sheet_used + words > kCardSheetWords) return card_no_texture("the sheet is full");
-    if (kept[layer].name) g_card_index.erase(kept[layer].name);
+    if (!sheet_has(words)) return card_no_texture("the sheet is full");
+    if (kept[layer].name) g_card_index.erase(kept[layer].name), g_gone_textures.note(kept[layer].name);
     kept[layer] = {name, g_serial};
     g_card_index.emplace(name, layer | kind << 10);
     ++g_card_unpacked;
@@ -154,6 +174,10 @@ template <typename Reach> std::uint32_t card_texture(const std::uint32_t *w, std
         g_commands.push_back({kUnpack, groups, groups, push_params({0, 0, setup_at, g_card_sheet_used, row, n, mip_at, 0, n, size, layer, kind, 0, 0, rows})});
         g_card_sheet_used += row * size;
     }
+    PageMask reads = page_mask(w[12], w[13], w[14], 0, 0, (1 << tw) - 1, (rows ? static_cast<int>(rows) : 1 << th) - 1);  // (late.inl)
+    for (std::uint32_t n = 1; n <= top; ++n) add_pages(reads, mip[n] & 0x3FFFu, (mip[n] >> 14) & 0x3Fu, w[14], 0, 0, (1 << (tw > n ? tw - n : 0u)) - 1, (1 << (th > n ? th - n : 0u)) - 1);
+    g_reads.push_back(reads);
+    for (std::size_t k = g_commands.size() - levels; k < g_commands.size(); ++k) g_commands[k].reads = static_cast<std::uint32_t>(g_reads.size());
     return layer | kind << 10 | rest;
 }
 
@@ -186,30 +210,135 @@ void card_copy(WGPUCommandEncoder enc) {
 
 WGPUBuffer make_buffer(std::uint64_t size, WGPUBufferUsage usage);
 
-void card_make_textures() {
+WGPUTextureView g_card_views[kCardClasses] = {};
+void card_rooms_told() {
+    std::fprintf(stderr, "[room] picture %llu: layers %u %u %u %u %u, %u MB to unpack\n", static_cast<unsigned long long>(frame_count()), g_card_made[0], g_card_made[1], g_card_made[2],
+                 g_card_made[3], g_card_made[4], g_card_sheet_made >> 18);
+}
+// Another texture for this class, with so many layers. Gives the one before.
+WGPUTexture card_layers(std::uint32_t i, std::uint32_t layers) {
+    WGPUTextureDescriptor td = WGPU_TEXTURE_DESCRIPTOR_INIT;
+    td.usage = WGPUTextureUsage_CopyDst | WGPUTextureUsage_CopySrc | WGPUTextureUsage_TextureBinding;
+    td.size = {64u << i, 64u << i, layers};
+    td.format = WGPUTextureFormat_RGBA8Unorm;
+    td.mipLevelCount = kCardLevels;
+    const WGPUTexture old = g_card_textures[i];
+    g_card_textures[i] = wgpuDeviceCreateTexture(g_device, &td);
+    WGPUTextureViewDescriptor vd = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+    vd.dimension = WGPUTextureViewDimension_2DArray;
+    if (g_card_views[i]) wgpuTextureViewRelease(g_card_views[i]);
+    g_card_views[i] = wgpuTextureCreateView(g_card_textures[i], &vd);
+    return old;
+}
+void card_move(WGPUCommandEncoder enc, WGPUTexture old, std::uint32_t i, std::uint32_t from, std::uint32_t to, std::uint32_t layers) {
+    for (std::uint32_t n = 0; n < kCardLevels && !g_card_lose; ++n) {
+        WGPUTexelCopyTextureInfo a = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT, b = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+        a.texture = old, b.texture = g_card_textures[i], a.mipLevel = b.mipLevel = n, a.origin = {0, 0, from}, b.origin = {0, 0, to};
+        const WGPUExtent3D size = {64u << i >> n, 64u << i >> n, layers};
+        wgpuCommandEncoderCopyTextureToTexture(enc, &a, &b, &size);
+    }
+}
+void card_send(WGPUCommandEncoder enc) {
+    if (!enc) return;
+    post::drain();
+    const WGPUCommandBuffer done = wgpuCommandEncoderFinish(enc, nullptr);
+    wgpuQueueSubmit(g_queue, 1, &done);
+    wgpuCommandBufferRelease(done), wgpuCommandEncoderRelease(enc);
+}
+void card_bind_textures() {
+    static WGPUSampler sampler = nullptr;
     WGPUBindGroupEntry e[6];
     for (auto &x : e) x = WGPU_BIND_GROUP_ENTRY_INIT;
-    WGPUSamplerDescriptor sd = WGPU_SAMPLER_DESCRIPTOR_INIT;
-    sd.addressModeU = sd.addressModeV = WGPUAddressMode_Repeat;
-    sd.magFilter = sd.minFilter = WGPUFilterMode_Linear;
-    sd.mipmapFilter = WGPUMipmapFilterMode_Linear;
-    for (std::uint32_t i = 0; i < kCardClasses; ++i) {
-        WGPUTextureDescriptor td = WGPU_TEXTURE_DESCRIPTOR_INIT;
-        td.usage = WGPUTextureUsage_CopyDst | WGPUTextureUsage_TextureBinding;
-        td.size = {64u << i, 64u << i, kCardLayers[i]};
-        td.format = WGPUTextureFormat_RGBA8Unorm;
-        td.mipLevelCount = kCardLevels;
-        WGPUTextureViewDescriptor vd = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
-        vd.dimension = WGPUTextureViewDimension_2DArray;
-        g_card_textures[i] = wgpuDeviceCreateTexture(g_device, &td);
-        const WGPUTextureView all = wgpuTextureCreateView(g_card_textures[i], &vd);
-        e[1 + i].binding = 1 + i, e[1 + i].textureView = all;
+    for (std::uint32_t i = 0; i < kCardClasses; ++i) e[1 + i].binding = 1 + i, e[1 + i].textureView = g_card_views[i];
+    if (!sampler) {
+        WGPUSamplerDescriptor sd = WGPU_SAMPLER_DESCRIPTOR_INIT;
+        sd.addressModeU = sd.addressModeV = WGPUAddressMode_Repeat;
+        sd.magFilter = sd.minFilter = WGPUFilterMode_Linear;
+        sd.mipmapFilter = WGPUMipmapFilterMode_Linear;
+        sampler = wgpuDeviceCreateSampler(g_device, &sd);
     }
-    g_card_sheet = make_buffer(static_cast<std::uint64_t>(kCardSheetWords) * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc);
+    e[0].binding = 0, e[0].sampler = sampler;
     WGPUBindGroupDescriptor d = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
     d.layout = g_card_textures_layout, d.entryCount = 6, d.entries = e;
-    e[0].binding = 0, e[0].sampler = wgpuDeviceCreateSampler(g_device, &sd);
+    if (g_card_textures_group) wgpuBindGroupRelease(g_card_textures_group);
     g_card_textures_group = wgpuDeviceCreateBindGroup(g_device, &d);
+}
+
+// Before a submit is worked out, and once at the start: what the textures need more than they have. Larger ones, with what the old ones hold; layers keep their numbers, so a tape's
+// commands (tape.inl) stay right. The sheet holds nothing from one submit to the next.
+void card_grow() {
+    if (!g_card_textures_layout) return;
+    static const bool all = full_from_the_start('t');
+    static std::uint64_t since = 0;
+    if (all) g_card_sheet_words = kCardSheetWords;
+    else if (g_serial > since + 2000) {  // A battle that begins unpacks nearly everything at once, then hardly anything: half the room goes back when a quarter was enough for two such stretches
+        const std::uint32_t most = std::max(g_card_sheet_most[0], g_card_sheet_most[1]);
+        if (g_card_sheet_made > kCardSheetFirst && g_card_sheet_words == g_card_sheet_made && most <= g_card_sheet_made / 4) g_card_sheet_words = g_card_sheet_made / 2;
+        g_card_sheet_most[1] = g_card_sheet_most[0], g_card_sheet_most[0] = 0, since = g_serial;
+    }
+    const bool sheet = g_card_sheet_words != g_card_sheet_made;
+    if (sheet) {
+        if (g_card_sheet) wgpuBufferRelease(g_card_sheet);
+        g_card_sheet = make_buffer(static_cast<std::uint64_t>(g_card_sheet_words) * 4, WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc);
+        g_card_sheet_made = g_card_sheet_words;
+        g_card_into_stale = true;
+    }
+    WGPUCommandEncoder enc = nullptr;
+    bool textures = false;
+    for (std::uint32_t i = 0; i < kCardClasses; ++i) {
+        const std::uint32_t wanted = std::max<std::uint32_t>({all ? kCardLayers[i] : 1u, g_card_made[i], static_cast<std::uint32_t>(g_card_kept[i].size())});
+        if (wanted <= g_card_made[i]) continue;
+        textures = true;
+        const WGPUTexture old = card_layers(i, wanted);
+        if (old) {
+            if (!enc) enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
+            card_move(enc, old, i, 0, 0, g_card_made[i]);
+            wgpuTextureRelease(old);
+        }
+        g_card_made[i] = wanted;
+    }
+    card_send(enc);
+    if (g_room_log && (sheet || textures)) card_rooms_told();
+    if (textures) card_bind_textures();
+}
+
+// After a submit, when no command waits any more and no tape either: a menu may have needed hundreds of layers that a battle never fills. What was drawn with in the last ten seconds
+// moves together, into as few as are enough for it and some more.
+void card_shrink() {
+    static std::uint64_t since = 0, serial = 0;
+    if (frame_count() < since + (g_card_tiny ? 30 : 600) && frame_count() >= since) return;
+    static const bool all = full_from_the_start('t');
+    if (g_hold != ~0ull || g_bench.capturing || !g_card_textures_layout || all) return;
+    WGPUCommandEncoder enc = nullptr;
+    for (std::uint32_t i = 0; i < kCardClasses && serial; ++i) {
+        std::vector<CardTexture> &kept = g_card_kept[i];
+        if (g_card_made[i] <= card_first(i) || kept.size() != g_card_made[i]) continue;
+        const auto wanted = [&](const CardTexture &k) { return k.name && k.used >= serial; };
+        const auto n = static_cast<std::uint32_t>(std::count_if(kept.begin(), kept.end(), wanted));
+        const std::uint32_t layers = std::max(card_first(i), std::bit_ceil(n + n / 4));
+        if (layers > g_card_made[i] / 2) continue;
+        const WGPUTexture old = card_layers(i, layers);
+        if (!enc) enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
+        std::vector<CardTexture> now(layers);
+        std::uint32_t to = 0;
+        for (std::uint32_t from = 0; from < kept.size(); ++from) {
+            if (!kept[from].name) continue;
+            if (!wanted(kept[from])) {
+                g_card_index.erase(kept[from].name);
+                continue;
+            }
+            card_move(enc, old, i, from, to, 1);
+            g_card_index[kept[from].name] = to | i << 10;
+            now[to++] = kept[from];
+        }
+        kept = std::move(now), g_card_made[i] = layers;
+        wgpuTextureRelease(old);
+    }
+    since = frame_count(), serial = g_serial;
+    if (!enc) return;
+    card_send(enc);
+    card_bind_textures();
+    if (g_room_log) card_rooms_told();
 }
 
 // The functions of gs.wgsl a pixel needs, one top-level piece after the other: no compute programs, nothing that writes. early() is another one here, and plot() ends after the alpha test.
@@ -390,7 +519,7 @@ void card_begin(bool fma, bool trusted) {
     const WGPUBindGroupLayout both[2] = {g_card_layout, g_card_textures_layout};
     pld.bindGroupLayoutCount = 2, pld.bindGroupLayouts = both;
     g_card_pipeline_layout = wgpuDeviceCreatePipelineLayout(g_device, &pld);
-    card_make_textures();
+    card_grow();
     WGPUBindGroupLayoutEntry t[2] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
     for (std::uint32_t i = 0; i < 2; ++i) {
         t[i].binding = i, t[i].visibility = WGPUShaderStage_Compute;
@@ -827,6 +956,8 @@ bool card_batch(std::uint32_t prims) {
     }
     ++g_card_batches, g_card_shapes += prims;
     g_commands.push_back({kCard, static_cast<std::uint32_t>(g_card_jobs.size()), 0, job.param});
+    g_reads.push_back(batch_reads(std::any_of(job.runs.begin(), job.runs.end(), [](const CardRun &r) { return !(r.key & kCardQuick); })));  // (late.inl)
+    g_commands.back().reads = static_cast<std::uint32_t>(g_reads.size());
     job.fbp = b.fbp, job.fbw = b.fbw, job.fpsm = b.fpsm, job.zbp = b.zbp, job.zpsm = b.zpsm, job.zwrite = b.zwrite, job.depth = b.zte;
     g_card_jobs.push_back(std::move(job));
     mark_rendered(fb);
@@ -889,6 +1020,7 @@ void card_plan(bool together) {
     };
     for (std::size_t at = 0; at < g_commands.size(); ++at) {
         const Command &c = g_commands[at];
+        if (c.pipeline == kUpload && !c.x) continue;  // (left out: late.inl)
         if (c.pipeline == kCard) {
             const CardJob &j = g_card_jobs[c.x];
             if (!group.empty() && (!together || !same(g_card_jobs[lead], j))) finish();
